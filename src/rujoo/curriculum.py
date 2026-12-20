@@ -1,0 +1,164 @@
+"""Curriculum graph: skills, prerequisites, and validation.
+
+A curriculum is a DAG of skills. Each skill carries an Arabic and English
+name, an estimated practice cost in minutes, a difficulty in [0, 1] and an
+importance weight (how much downstream learning depends on it). The bundled
+graph is a grades 4-9 mathematics spine written for Arabic classrooms; a
+deployment replaces it with its own JSON through ``load_curriculum``.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+
+
+@dataclass(frozen=True)
+class Skill:
+    id: str
+    name_ar: str
+    name_en: str
+    prerequisites: tuple = ()
+    minutes: float = 3.0
+    difficulty: float = 0.5
+    importance: float = 1.0
+
+
+@dataclass
+class Curriculum:
+    skills: dict = field(default_factory=dict)  # id -> Skill, insertion ordered
+
+    def __post_init__(self):
+        for skill in self.skills.values():
+            for pre in skill.prerequisites:
+                if pre not in self.skills:
+                    raise ValueError(f"{skill.id}: unknown prerequisite {pre}")
+            if skill.minutes <= 0:
+                raise ValueError(f"{skill.id}: minutes must be positive")
+            if not 0.0 <= skill.difficulty <= 1.0:
+                raise ValueError(f"{skill.id}: difficulty outside [0,1]")
+        self._check_acyclic()
+        self._dependents = {sid: [] for sid in self.skills}
+        for skill in self.skills.values():
+            for pre in skill.prerequisites:
+                self._dependents[pre].append(skill.id)
+
+    def _check_acyclic(self):
+        visiting, done = set(), set()
+
+        def visit(sid):
+            if sid in done:
+                return
+            if sid in visiting:
+                raise ValueError(f"prerequisite cycle at {sid}")
+            visiting.add(sid)
+            for pre in self.skills[sid].prerequisites:
+                visit(pre)
+            visiting.discard(sid)
+            done.add(sid)
+
+        for sid in self.skills:
+            visit(sid)
+
+    def dependents(self, skill_id):
+        return list(self._dependents.get(skill_id, []))
+
+    def downstream_weight(self, skill_id, depth=3):
+        """Importance of everything this skill unlocks, discounted by depth."""
+        total, frontier, seen = 0.0, [(skill_id, 0)], set()
+        while frontier:
+            sid, d = frontier.pop()
+            if sid in seen or d > depth:
+                continue
+            seen.add(sid)
+            if d > 0:
+                total += self.skills[sid].importance * (0.6 ** d)
+            for dep in self._dependents.get(sid, []):
+                frontier.append((dep, d + 1))
+        return total
+
+    def topological_order(self):
+        order, seen = [], set()
+
+        def visit(sid):
+            if sid in seen:
+                return
+            seen.add(sid)
+            for pre in self.skills[sid].prerequisites:
+                visit(pre)
+            order.append(sid)
+
+        for sid in self.skills:
+            visit(sid)
+        return order
+
+    def to_dict(self):
+        return {"skills": [
+            {"id": s.id, "name_ar": s.name_ar, "name_en": s.name_en,
+             "prerequisites": list(s.prerequisites), "minutes": s.minutes,
+             "difficulty": s.difficulty, "importance": s.importance}
+            for s in self.skills.values()]}
+
+
+def load_curriculum(data):
+    """Build a Curriculum from a dict or a JSON string."""
+    if isinstance(data, str):
+        data = json.loads(data)
+    skills = {}
+    for row in data["skills"]:
+        skills[row["id"]] = Skill(
+            id=row["id"], name_ar=row.get("name_ar", row["id"]),
+            name_en=row.get("name_en", row["id"]),
+            prerequisites=tuple(row.get("prerequisites", ())),
+            minutes=float(row.get("minutes", 3.0)),
+            difficulty=float(row.get("difficulty", 0.5)),
+            importance=float(row.get("importance", 1.0)))
+    return Curriculum(skills)
+
+
+# Grades 4-9 mathematics spine (Arabic-first). Importance reflects how much
+# later material depends on the skill in this graph, not exam weight.
+_ROWS = [
+    ("whole-numbers", "الأعداد الكلية", "Whole numbers", (), 0.20, 1.4),
+    ("addition-subtraction", "الجمع والطرح", "Addition and subtraction", ("whole-numbers",), 0.25, 1.4),
+    ("multiplication", "الضرب", "Multiplication", ("addition-subtraction",), 0.35, 1.5),
+    ("division", "القسمة", "Division", ("multiplication",), 0.40, 1.4),
+    ("ordering-decimals", "ترتيب الأعداد العشرية", "Ordering decimals", ("whole-numbers",), 0.35, 1.0),
+    ("decimal-operations", "العمليات على العشريات", "Decimal operations", ("ordering-decimals", "multiplication"), 0.45, 1.1),
+    ("fractions-intro", "مفهوم الكسور", "Fraction concept", ("division",), 0.45, 1.5),
+    ("ordering-fractions", "ترتيب الكسور", "Ordering fractions", ("fractions-intro",), 0.50, 1.0),
+    ("fraction-add-sub", "جمع الكسور وطرحها", "Adding and subtracting fractions", ("ordering-fractions",), 0.55, 1.2),
+    ("fraction-mult-div", "ضرب الكسور وقسمتها", "Multiplying and dividing fractions", ("fractions-intro", "multiplication"), 0.55, 1.1),
+    ("integers", "الأعداد الصحيحة", "Integers", ("addition-subtraction",), 0.45, 1.2),
+    ("integer-operations", "عمليات الأعداد الصحيحة", "Integer operations", ("integers", "multiplication"), 0.50, 1.2),
+    ("ratio-proportion", "النسبة والتناسب", "Ratio and proportion", ("fractions-intro", "division"), 0.55, 1.3),
+    ("percents", "النسب المئوية", "Percents", ("ratio-proportion", "decimal-operations"), 0.55, 1.2),
+    ("exponents", "الأسس", "Exponents", ("multiplication",), 0.50, 1.0),
+    ("square-roots", "الجذور التربيعية", "Square roots", ("exponents",), 0.55, 0.9),
+    ("algebra-expressions", "العبارات الجبرية", "Algebraic expressions", ("integer-operations",), 0.55, 1.4),
+    ("equations-one-step", "معادلات بخطوة واحدة", "One-step equations", ("algebra-expressions",), 0.55, 1.3),
+    ("equations-two-step", "معادلات بخطوتين", "Two-step equations", ("equations-one-step",), 0.60, 1.3),
+    ("equations-multi-step", "معادلات متعددة الخطوات", "Multi-step equations", ("equations-two-step", "fraction-add-sub"), 0.65, 1.2),
+    ("inequalities", "المتباينات", "Inequalities", ("equations-two-step",), 0.60, 0.9),
+    ("coordinate-plane", "المستوى الإحداثي", "Coordinate plane", ("integers",), 0.40, 1.1),
+    ("linear-graphs", "التمثيل البياني الخطي", "Linear graphs", ("coordinate-plane", "ratio-proportion"), 0.60, 1.2),
+    ("slope", "الميل", "Slope", ("linear-graphs",), 0.65, 1.1),
+    ("systems-equations", "أنظمة المعادلات", "Systems of equations", ("equations-multi-step", "linear-graphs"), 0.70, 1.0),
+    ("angles", "الزوايا", "Angles", ("whole-numbers",), 0.35, 0.9),
+    ("triangles", "المثلثات", "Triangles", ("angles",), 0.45, 1.0),
+    ("pythagoras", "نظرية فيثاغورس", "Pythagorean theorem", ("triangles", "square-roots"), 0.60, 1.0),
+    ("area-perimeter", "المساحة والمحيط", "Area and perimeter", ("multiplication", "angles"), 0.45, 1.0),
+    ("circles", "الدائرة", "Circles", ("area-perimeter", "decimal-operations"), 0.55, 0.9),
+    ("volume", "الحجم", "Volume", ("area-perimeter",), 0.55, 0.8),
+    ("data-tables", "الجداول والبيانات", "Data tables", ("whole-numbers",), 0.30, 0.9),
+    ("graphs-charts", "الرسوم البيانية", "Charts and graphs", ("data-tables", "percents"), 0.45, 0.9),
+    ("probability", "الاحتمالات", "Probability", ("fractions-intro", "data-tables"), 0.55, 0.9),
+    ("mean-median", "المتوسط والوسيط", "Mean and median", ("data-tables", "division"), 0.50, 0.9),
+    ("word-problems", "مسائل لفظية", "Word problems", ("equations-two-step", "ratio-proportion"), 0.65, 1.2),
+]
+
+
+def default_curriculum():
+    skills = {}
+    for sid, ar, en, pre, diff, imp in _ROWS:
+        skills[sid] = Skill(sid, ar, en, tuple(pre), 3.0, diff, imp)
+    return Curriculum(skills)

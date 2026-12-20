@@ -1,0 +1,102 @@
+"""Command line: demo, plan, sheet, serve, worker, pack, token, benchmark."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+
+from .curriculum import default_curriculum
+from .mastery import LearnerState, SkillState
+from .packs import export_pack, import_pack
+from .report import learner_sheet
+from .rujoo import Rujoo
+from .server import learner_to_state, serve, state_to_learner
+from .store import Store
+
+
+def demo_learner():
+    """A learner returning after six weeks away (illustrative state)."""
+    learner = LearnerState("demo-learner")
+    known = {"whole-numbers": 0.92, "addition-subtraction": 0.88,
+             "multiplication": 0.74, "division": 0.55, "ordering-decimals": 0.6,
+             "fractions-intro": 0.48, "integers": 0.4}
+    for sid, mastery in known.items():
+        learner.skills[sid] = SkillState(
+            mastery=mastery, stability_days=14.0, attempts=12,
+            correct=int(12 * mastery), last_seen_days_ago=42.0, uncertainty=0.3)
+    learner.total_attempts = 84
+    learner.total_correct = 55
+    return learner
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="rujoo", description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("demo", help="print a return-after-interruption plan")
+    p_plan = sub.add_parser("plan", help="plan for a stored learner")
+    p_plan.add_argument("learner_id"); p_plan.add_argument("--db", default="rujoo.db")
+    p_plan.add_argument("--minutes", type=float, default=24)
+    p_sheet = sub.add_parser("sheet", help="Arabic teacher sheet")
+    p_sheet.add_argument("learner_id"); p_sheet.add_argument("--db", default="rujoo.db")
+    p_sheet.add_argument("--minutes", type=float, default=24)
+    p_serve = sub.add_parser("serve", help="run API + Arabic console")
+    p_serve.add_argument("--host", default="127.0.0.1")
+    p_serve.add_argument("--port", type=int, default=8765)
+    p_serve.add_argument("--db", default="rujoo.db")
+    p_worker = sub.add_parser("worker", help="nightly replan sweep")
+    p_worker.add_argument("--db", default="rujoo.db"); p_worker.add_argument("--once", action="store_true")
+    p_pack = sub.add_parser("pack", help="export/import an offline pack")
+    p_pack.add_argument("action", choices=["export", "import"])
+    p_pack.add_argument("file"); p_pack.add_argument("--db", default="rujoo.db")
+    p_token = sub.add_parser("token", help="create an API token")
+    p_token.add_argument("role", choices=["teacher", "coordinator", "admin"])
+    p_token.add_argument("--db", default="rujoo.db"); p_token.add_argument("--label", default="")
+    p_bench = sub.add_parser("benchmark", help="run the disclosed simulator benchmark")
+    p_bench.add_argument("--learners", type=int, default=40)
+    args = parser.parse_args(argv)
+    curriculum = default_curriculum()
+
+    if args.command == "demo":
+        learner = demo_learner()
+        plan = Rujoo(curriculum).plan(learner, budget_minutes=24)
+        print(learner_sheet(curriculum, learner, plan, "متعلم عائد بعد انقطاع"))
+        print(json.dumps(plan.to_dict(), ensure_ascii=False, indent=1))
+    elif args.command == "plan":
+        store = Store(args.db)
+        learner = state_to_learner(args.learner_id, store.load_state(args.learner_id))
+        plan = Rujoo(curriculum).plan(learner, budget_minutes=args.minutes)
+        store.save_plan(args.learner_id, plan.to_dict())
+        print(json.dumps(plan.to_dict(), ensure_ascii=False, indent=1))
+    elif args.command == "sheet":
+        store = Store(args.db)
+        learner = state_to_learner(args.learner_id, store.load_state(args.learner_id))
+        plan = Rujoo(curriculum).plan(learner, budget_minutes=args.minutes)
+        print(learner_sheet(curriculum, learner, plan))
+    elif args.command == "serve":
+        serve(args.host, args.port, args.db, curriculum)
+    elif args.command == "worker":
+        from .worker import run_once
+        print(json.dumps(run_once(args.db), ensure_ascii=False, indent=1))
+    elif args.command == "pack":
+        store = Store(args.db)
+        if args.action == "export":
+            pack = export_pack(store, curriculum)
+            with open(args.file, "w", encoding="utf-8") as fh:
+                json.dump(pack, fh, ensure_ascii=False)
+            print(f"exported {len(pack['learners'])} learners -> {args.file}")
+        else:
+            with open(args.file, encoding="utf-8") as fh:
+                pack = json.load(fh)
+            print(f"imported {import_pack(store, pack)} learners")
+    elif args.command == "token":
+        store = Store(args.db)
+        print(store.create_token(args.role, args.label))
+        print("Store this token now; only its hash is kept.", file=sys.stderr)
+    elif args.command == "benchmark":
+        from .simulator import run_benchmark
+        print(json.dumps(run_benchmark(learners=args.learners), indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
