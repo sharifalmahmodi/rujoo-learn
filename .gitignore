@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.db
+*.db.worker.json
+dist/
+build/
+*.egg-info/

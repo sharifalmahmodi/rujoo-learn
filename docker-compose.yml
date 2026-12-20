@@ -1,0 +1,16 @@
+services:
+  rujoo:
+    build: .
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - rujoo-data:/data
+    restart: unless-stopped
+  worker:
+    build: .
+    command: ["sh", "-c", "while true; do rujoo worker --once --db /data/rujoo.db; sleep 86400; done"]
+    volumes:
+      - rujoo-data:/data
+    restart: unless-stopped
+volumes:
+  rujoo-data:

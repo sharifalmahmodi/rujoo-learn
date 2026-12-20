@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+title: "Rujoo Learn: catch-up learning after interrupted schooling (RUJOO algorithm)"
+message: "If you use Rujoo Learn or the RUJOO algorithm, please cite it as below."
+type: software
+authors:
+  - family-names: "AL-MAHMODI"
+    given-names: "Sharif Ahmed Mohammed Musaed"
+version: 0.1.0
+date-released: 2026-12-20
+license: MIT
+abstract: >-
+  RUJOO (Return-Uncertainty Joint Opportunity Optimizer) schedules a scarce
+  shared-device learning session when the next session date is unknown,
+  maximising expected retained, prerequisite-unlocking mastery over a
+  distribution of return horizons. Ships with an adapted-PFA mastery model
+  fitted on ASSISTments 2009-2010, an Arabic teacher console, offline packs
+  and an SDK. AI assistance was used in building this project.
+keywords: [education, arabic, knowledge-tracing, offline-first, adaptive-learning]

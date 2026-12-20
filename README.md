@@ -1,0 +1,108 @@
+# Rujoo Learn — رجوع
+
+**Catch-up learning after interrupted schooling.** At least 30 million
+children are out of school in MENA (UNICEF). When one returns after weeks
+or months, they get one short session on a shared device — and nobody knows
+whether the next session is tomorrow or next term. Rujoo decides what that
+session should contain.
+
+> **Measured:** mastery model AUC **0.734** vs original PFA 0.691 on
+> 59,496 held-out interactions from 283,105 real ASSISTments student
+> responses. Scheduler retained mastery **0.295** vs curriculum order
+> 0.246 (+19.6%) in a disclosed simulator — simulation, not a classroom
+> claim. Every ablation and the unflattering numbers are printed in
+> [docs/benchmarks.md](docs/benchmarks.md).
+
+![Session plan](docs/screenshots/01-session-plan.png)
+![Benchmark](docs/screenshots/02-benchmark.png)
+![Arabic teacher sheet](docs/screenshots/03-arabic-sheet.png)
+
+## The algorithm: RUJOO
+
+**RUJOO — Return-Uncertainty Joint Opportunity Optimizer**, an original
+algorithm by Sharif Ahmed Mohammed Musaed AL-MAHMODI. FSRS/SM-2 choose a
+review *date* assuming you can return tomorrow; knowledge tracing predicts
+but allocates nothing; curriculum order ignores forgetting. RUJOO instead
+maximises expected retained, prerequisite-unlocking mastery integrated
+over a distribution of possible return horizons (1/7/30/90 days), subject
+to the session minutes you actually have, a cap on brand-new skills, and
+prerequisite closure — plus diagnostic probes after long absence, a
+frustration penalty, and equity-weighted sharing of one device across a
+class. Full formulation, complexity and defence: [docs/algorithms.md](docs/algorithms.md).
+
+Algorithm provenance, honestly: PFA (Pavlik et al.) **adapted** with
+learner history, skill difficulty, hint dependence and interruption gap
+(0.691 -> 0.734 AUC before/after); BKT (Corbett & Anderson) kept as
+reference; FSRS-family power-law forgetting used as the decay curve;
+RUJOO itself is from scratch for the uncertain-return constraint
+combination. No first-in-the-world claim: the gap is documented against
+Kolibri, Khan Academy, Anki/FSRS and knowledge-tracing literature in
+[docs/prior-art-and-market.md](docs/prior-art-and-market.md).
+
+## Quick start
+
+```bash
+pip install .
+rujoo demo                 # a learner returns after six weeks: plan + Arabic sheet
+rujoo serve                # Arabic console + API on http://127.0.0.1:8765
+rujoo token admin --label coordinator
+docker compose up          # or self-host with the nightly worker
+```
+
+Zero runtime dependencies, Python >= 3.10, SQLite, fully offline.
+Child data never leaves the site's machine; sites exchange
+checksum-sealed pack files (`rujoo pack export/import`) by USB/SD.
+
+## The system
+
+| Layer | What it does |
+|---|---|
+| Curriculum graph | 36-skill grades 4-9 mathematics DAG, Arabic/English, replaceable by JSON |
+| Mastery model | Adapted PFA fitted on ASSISTments 2009-2010; BKT reference |
+| RUJOO planner | Session plans + shared-device class allocation |
+| Store | SQLite, schema migrations, hashed role tokens, audit log |
+| Server + console | JSON API and Arabic RTL teacher console |
+| Worker | Nightly aging, replan, overdue-diagnostic sweep |
+| Offline packs | SHA-256-sealed export/import between disconnected sites |
+| Reports | Printable Arabic teacher sheet, class summary |
+| SDK + CLI | Python client; demo/plan/sheet/serve/worker/pack/token/benchmark |
+| Simulator | Disclosed policy benchmark with ablations (not production) |
+
+## Evidence and limits
+
+- Mastery: grouped learner split, held-out schools AUC 0.748, calibration
+  printed per decile. The interruption-gap features add only +0.0005 AUC
+  on ASSISTments (its gaps are interaction counts, not calendar absence) —
+  kept for the deployment it was designed for, and labelled.
+- Scheduling: simulator ground truth deliberately differs from the
+  planner; weights tuned on a separate seed; RUJOO's wasted-item share is
+  worse than curriculum order (it probes and stretches) — printed.
+- No classroom pilot, customer, or learning-gain claim yet. That pilot is
+  the next proof step, with placement accuracy and teacher usefulness as
+  the first measures.
+- Load: 79 plans/s, 40-learner allocation in 0.40s, ~598 event POST/s
+  on one laptop process.
+
+## Docs
+
+[Algorithms](docs/algorithms.md) · [Benchmarks](docs/benchmarks.md) ·
+[Architecture](docs/architecture.md) ·
+[Prior art & market](docs/prior-art-and-market.md) ·
+[Operations & safety](docs/operations-and-safety.md) ·
+[CLI/API](docs/cli-reference.md) · [FAQ](docs/faq.md) ·
+[Scorecard & harsh judge](docs/scorecard-and-harsh-judge.md) ·
+[ADRs](docs/adr/)
+
+## Who pays
+
+Education-in-emergencies NGOs, UNHCR/UNICEF implementing partners,
+ministries running catch-up programmes, tutoring centres for displaced
+learners. The software is MIT and self-hosted; the sellable layer is
+deployment, per-country curriculum graphs, teacher training and support —
+priced per hub/school, not per child.
+
+## Citation
+
+Cite via [CITATION.cff](CITATION.cff). AI assistance was used in building
+this project; algorithm design, evaluation protocol and claims are
+documented in the repo. MIT licensed.
