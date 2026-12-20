@@ -1,0 +1,197 @@
+{
+ "dataset": {
+  "name": "ASSISTments 2009-2010 skill-builder (corrected, collapsed)",
+  "interactions_with_skill": 283105,
+  "learners": 4163,
+  "skills": 149,
+  "schools": 75,
+  "correct_rate": 0.6581,
+  "split": "grouped by learner, md5(user_id) % 5 == 0 is test",
+  "train_interactions": 223609,
+  "test_interactions": 59496,
+  "correct_rate_by_opportunity": {
+   "1": 0.6042,
+   "2": 0.6739,
+   "3": 0.6833,
+   "4": 0.6984,
+   "5": 0.6863,
+   "6": 0.6564
+  }
+ },
+ "mastery_model": {
+  "skill_rate_only": {
+   "n": 59496,
+   "auc": 0.6297,
+   "logloss": 0.6198
+  },
+  "pfa_original": {
+   "n": 59496,
+   "auc": 0.6914,
+   "logloss": 0.5863
+  },
+  "adapted_pfa": {
+   "n": 59496,
+   "auc": 0.7336,
+   "logloss": 0.5618
+  },
+  "adapted_pfa_prior_attempt": {
+   "n": 50393,
+   "auc": 0.7376,
+   "logloss": 0.5527
+  },
+  "adapted_pfa_long_gap": {
+   "n": 2966,
+   "auc": 0.7269,
+   "logloss": 0.5363
+  },
+  "adapted_pfa_no_gap_ablation": {
+   "n": 59496,
+   "auc": 0.7331,
+   "logloss": 0.5621
+  },
+  "bkt_plain": {
+   "n": 50393,
+   "auc": 0.6997,
+   "logloss": 0.6304
+  },
+  "bkt_forget_tau400": {
+   "n": 50393,
+   "auc": 0.7,
+   "logloss": 0.6235
+  },
+  "calibration": [
+   {
+    "bin": "0.0-0.1",
+    "n": 135,
+    "predicted": 0.085,
+    "observed": 0.059
+   },
+   {
+    "bin": "0.1-0.2",
+    "n": 1396,
+    "predicted": 0.16,
+    "observed": 0.109
+   },
+   {
+    "bin": "0.2-0.3",
+    "n": 2055,
+    "predicted": 0.252,
+    "observed": 0.236
+   },
+   {
+    "bin": "0.3-0.4",
+    "n": 3530,
+    "predicted": 0.356,
+    "observed": 0.369
+   },
+   {
+    "bin": "0.4-0.5",
+    "n": 5437,
+    "predicted": 0.453,
+    "observed": 0.45
+   },
+   {
+    "bin": "0.5-0.6",
+    "n": 7722,
+    "predicted": 0.552,
+    "observed": 0.558
+   },
+   {
+    "bin": "0.6-0.7",
+    "n": 10498,
+    "predicted": 0.653,
+    "observed": 0.66
+   },
+   {
+    "bin": "0.7-0.8",
+    "n": 13376,
+    "predicted": 0.751,
+    "observed": 0.755
+   },
+   {
+    "bin": "0.8-0.9",
+    "n": 12731,
+    "predicted": 0.847,
+    "observed": 0.841
+   },
+   {
+    "bin": "0.9-1.0",
+    "n": 2616,
+    "predicted": 0.918,
+    "observed": 0.919
+   }
+  ],
+  "adapted_pfa_held_out_schools": {
+   "n": 24487,
+   "auc": 0.7484,
+   "logloss": 0.5762
+  }
+ },
+ "scheduling_simulation": {
+  "note": "Disclosed simulator; ground truth differs from planner model. Not evidence of learning gains with real children.",
+  "learners_per_seed": 60,
+  "seeds": [
+   11,
+   22,
+   33
+  ],
+  "days": 180,
+  "session_budget_minutes": 24,
+  "policies": {
+   "curriculum": {
+    "retained_mastery": 0.2464,
+    "worst_quartile_retained": 0.1493,
+    "mastered_skills": 6.6867,
+    "wasted_item_share": 0.6255
+   },
+   "weakest": {
+    "retained_mastery": 0.1147,
+    "worst_quartile_retained": 0.0734,
+    "mastered_skills": 0.0,
+    "wasted_item_share": 0.955
+   },
+   "due": {
+    "retained_mastery": 0.1317,
+    "worst_quartile_retained": 0.0786,
+    "mastered_skills": 0.2467,
+    "wasted_item_share": 0.9626
+   },
+   "random": {
+    "retained_mastery": 0.2283,
+    "worst_quartile_retained": 0.136,
+    "mastered_skills": 5.5833,
+    "wasted_item_share": 0.7976
+   },
+   "rujoo": {
+    "retained_mastery": 0.2947,
+    "worst_quartile_retained": 0.1898,
+    "mastered_skills": 9.4967,
+    "wasted_item_share": 0.6945
+   },
+   "rujoo-no-unlock": {
+    "retained_mastery": 0.2922,
+    "worst_quartile_retained": 0.1839,
+    "mastered_skills": 9.4933,
+    "wasted_item_share": 0.6865
+   },
+   "rujoo-no-diagnostic": {
+    "retained_mastery": 0.2912,
+    "worst_quartile_retained": 0.1848,
+    "mastered_skills": 9.4233,
+    "wasted_item_share": 0.6977
+   },
+   "rujoo-point-horizon": {
+    "retained_mastery": 0.2933,
+    "worst_quartile_retained": 0.1893,
+    "mastered_skills": 9.3233,
+    "wasted_item_share": 0.6895
+   },
+   "rujoo-no-frustration": {
+    "retained_mastery": 0.2921,
+    "worst_quartile_retained": 0.1888,
+    "mastered_skills": 9.34,
+    "wasted_item_share": 0.6831
+   }
+  }
+ }
+}
