@@ -72,3 +72,28 @@ Readings, including the unflattering ones:
 - API: ~598 event POST/s, ~143 plan POST/s (localhost, SQLite).
 A school hub needs a few plans per minute; headroom is two orders of
 magnitude. These are laptop numbers, not a scaling claim.
+
+## 4. Shared-device equity weight — before/after (0.2.0)
+`allocate_class` weights learners by how far behind they are. The 0.1.0
+rule averaged raw mastery over only the touched skills, so a learner who
+had mastered a few early skills (rest untouched) or returned after a long
+absence (retrievability decayed, raw mastery unchanged) looked "ahead"
+and received fewer device minutes. The 0.2.0 rule is 1 minus the
+importance-weighted retained mastery (mastery x retrievability) over all
+36 curriculum skills, missing skill = 0 retained.
+
+Paired cohorts in the disclosed simulator (`scripts/equity_benchmark.py`,
+raw output `docs/equity-allocation.json`): 40 learners x 5 seeds, device
+rounds every 7 days for 180 days, 240 device-minutes per round, observed
+state holds only touched skills (deployment shape), retained measured
+30 days after day 180.
+
+| Equity weight | Mean retained | Worst quartile | Mastered | Bottom-half minutes |
+|---|---:|---:|---:|---:|
+| Old: touched raw mastery (0.1.0) | 0.2196 | 0.1673 | 5.45 | 59.5% |
+| **New: all-skills retained (0.2.0)** | **0.2203** | **0.1741** | **5.46** | **62.5%** |
+
+Worst-quartile retained rose on every seed (+0.0033 to +0.0082) with mean
+retained not lower: the fix moves minutes to the learners the equity
+weight exists for, at no measured efficiency cost in this simulator.
+Simulation only — the classroom pilot remains the real test.

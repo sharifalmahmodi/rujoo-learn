@@ -1,0 +1,102 @@
+{
+ "seeds": [
+  11,
+  22,
+  33,
+  44,
+  55
+ ],
+ "learners_per_cohort": 40,
+ "days": 180,
+ "device_minutes_per_round": 240,
+ "round_gap_days": 7,
+ "note": "disclosed simulator, paired cohorts; not a classroom claim",
+ "old_touched_raw_mastery": {
+  "mean_retained": 0.2196,
+  "worst_quartile": 0.1673,
+  "mastered": 5.45,
+  "bottom_half_minutes_share": 0.5947,
+  "total_minutes": 4319.4,
+  "per_seed": [
+   {
+    "mean_retained": 0.2219,
+    "worst_quartile": 0.1582,
+    "mastered": 5.475,
+    "bottom_half_minutes_share": 0.5933,
+    "total_minutes": 4359.0
+   },
+   {
+    "mean_retained": 0.2255,
+    "worst_quartile": 0.1802,
+    "mastered": 5.65,
+    "bottom_half_minutes_share": 0.5888,
+    "total_minutes": 4392.0
+   },
+   {
+    "mean_retained": 0.2122,
+    "worst_quartile": 0.1569,
+    "mastered": 5.25,
+    "bottom_half_minutes_share": 0.5915,
+    "total_minutes": 4245.0
+   },
+   {
+    "mean_retained": 0.2284,
+    "worst_quartile": 0.1815,
+    "mastered": 5.625,
+    "bottom_half_minutes_share": 0.6135,
+    "total_minutes": 4323.0
+   },
+   {
+    "mean_retained": 0.2101,
+    "worst_quartile": 0.1598,
+    "mastered": 5.25,
+    "bottom_half_minutes_share": 0.5863,
+    "total_minutes": 4278.0
+   }
+  ]
+ },
+ "new_all_skills_retained": {
+  "mean_retained": 0.2203,
+  "worst_quartile": 0.1741,
+  "mastered": 5.46,
+  "bottom_half_minutes_share": 0.6255,
+  "total_minutes": 4392.6,
+  "per_seed": [
+   {
+    "mean_retained": 0.2206,
+    "worst_quartile": 0.1615,
+    "mastered": 5.5,
+    "bottom_half_minutes_share": 0.6308,
+    "total_minutes": 4323.0
+   },
+   {
+    "mean_retained": 0.2242,
+    "worst_quartile": 0.1871,
+    "mastered": 5.625,
+    "bottom_half_minutes_share": 0.6213,
+    "total_minutes": 4500.0
+   },
+   {
+    "mean_retained": 0.2115,
+    "worst_quartile": 0.1637,
+    "mastered": 5.125,
+    "bottom_half_minutes_share": 0.6216,
+    "total_minutes": 4242.0
+   },
+   {
+    "mean_retained": 0.2332,
+    "worst_quartile": 0.1897,
+    "mastered": 5.725,
+    "bottom_half_minutes_share": 0.6307,
+    "total_minutes": 4476.0
+   },
+   {
+    "mean_retained": 0.2118,
+    "worst_quartile": 0.1684,
+    "mastered": 5.325,
+    "bottom_half_minutes_share": 0.6228,
+    "total_minutes": 4422.0
+   }
+  ]
+ }
+}
