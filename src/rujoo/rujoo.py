@@ -256,10 +256,25 @@ class Rujoo:
         Equity-weighted: the learner furthest behind gets the highest
         weight, so the device does not only serve the already-ahead.
         Returns {learner_id: SessionPlan} within total_minutes overall.
+
+        "Behind" is 1 minus the importance-weighted retained mastery
+        (mastery x retrievability) over ALL curriculum skills, with a
+        missing skill counting as 0 retained. Averaging raw mastery over
+        only the touched skills (the 0.1.0 rule) made a learner who had
+        mastered a few early skills, or returned after a long absence
+        with decayed retrievability, look ahead -- exactly the learners
+        this weight exists to protect. Measured before/after in
+        docs/benchmarks.md (scripts/equity_benchmark.py).
         """
         def behind(learner):
-            vals = [learner.skills[s].mastery for s in learner.skills] or [0.0]
-            return 1.0 - (sum(vals) / len(vals))
+            total = weight = 0.0
+            for sid, skill in self.curriculum.skills.items():
+                st = learner.skills.get(sid)
+                retained = (st.mastery * st.retrievability()
+                            if st is not None and st.attempts else 0.0)
+                total += skill.importance * retained
+                weight += skill.importance
+            return 1.0 - (total / weight if weight else 0.0)
 
         weights = {l.learner_id: 0.5 + behind(l) for l in learners}
         total_weight = sum(weights.values()) or 1.0

@@ -9,7 +9,7 @@ from .curriculum import Curriculum, Skill, default_curriculum, load_curriculum
 from .mastery import BKT, LearnerState, SkillState, predict_correct
 from .rujoo import Rujoo, SessionPlan
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 __all__ = ["Curriculum", "Skill", "default_curriculum", "load_curriculum",
            "BKT", "LearnerState", "SkillState", "predict_correct",
            "Rujoo", "SessionPlan", "__version__"]
