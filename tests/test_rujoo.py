@@ -130,6 +130,33 @@ class RujooTests(unittest.TestCase):
         self.assertGreaterEqual(plans["behind"].total_minutes,
                                 plans["ahead"].total_minutes)
 
+    def test_allocate_class_counts_untouched_skills_as_behind(self):
+        # Mastered 3 early skills, never touched the other 33: the 0.1.0
+        # touched-only average called this learner "ahead".
+        narrow = LearnerState("narrow")
+        for sid in list(self.curriculum.skills)[:3]:
+            narrow.skills[sid] = SkillState(mastery=0.95, attempts=10, correct=10)
+        broad = LearnerState("broad")
+        for sid in self.curriculum.skills:
+            broad.skills[sid] = SkillState(mastery=0.6, attempts=10, correct=6)
+        plans = self.planner.allocate_class([narrow, broad], total_minutes=48)
+        self.assertGreater(plans["narrow"].total_minutes,
+                           plans["broad"].total_minutes)
+
+    def test_allocate_class_counts_forgetting_as_behind(self):
+        # Same raw mastery everywhere; the long-absent learner's retained
+        # mastery has decayed, so the device owes them more minutes.
+        present = LearnerState("present")
+        absent = LearnerState("absent")
+        for sid in self.curriculum.skills:
+            present.skills[sid] = SkillState(
+                mastery=0.8, attempts=10, correct=8, last_seen_days_ago=0.0)
+            absent.skills[sid] = SkillState(
+                mastery=0.8, attempts=10, correct=8, last_seen_days_ago=90.0)
+        plans = self.planner.allocate_class([present, absent], total_minutes=48)
+        self.assertGreater(plans["absent"].total_minutes,
+                           plans["present"].total_minutes)
+
     def test_sheet_is_arabic_and_lists_plan(self):
         plan = self.planner.plan(self.learner, budget_minutes=24)
         sheet = learner_sheet(self.curriculum, self.learner, plan)
