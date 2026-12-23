@@ -16,6 +16,7 @@ session should contain.
 ![Session plan](docs/screenshots/01-session-plan.png)
 ![Benchmark](docs/screenshots/02-benchmark.png)
 ![Arabic teacher sheet](docs/screenshots/03-arabic-sheet.png)
+![Equity allocation before/after](docs/screenshots/04-equity-allocation.png)
 
 ## The algorithm: RUJOO
 
@@ -82,6 +83,12 @@ checksum-sealed pack files (`rujoo pack export/import`) by USB/SD.
   the first measures.
 - Load: 79 plans/s, 40-learner allocation in 0.40s, ~598 event POST/s
   on one laptop process.
+- 0.2.0 equity fix: the shared-device weight now counts untouched skills
+  and forgetting (all-skills retained mastery), not raw mastery over
+  touched skills only — worst-quartile retained 0.1741 vs 0.1673 in
+  paired simulator cohorts, mean not lower
+  ([benchmarks](docs/benchmarks.md), screenshot above is a rendering of
+  the real benchmark output).
 
 ## Docs
 
