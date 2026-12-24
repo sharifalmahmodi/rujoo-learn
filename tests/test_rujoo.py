@@ -216,6 +216,55 @@ class StorePackWorkerTests(unittest.TestCase):
         self.assertIsNotNone(self.store.latest_plan("l1"))
 
 
+class SessionGapTests(unittest.TestCase):
+    def _learner(self):
+        learner = LearnerState("l")
+        for sid in ("practised", "untouched"):
+            learner.skills[sid] = SkillState(
+                mastery=0.8, stability_days=10.0, attempts=10, correct=8)
+        return learner
+
+    def test_gap_applied_once_per_session_not_per_response(self):
+        learner = self._learner()
+        for _ in range(12):
+            learner.record("practised", True, days_since_last_session=42.0,
+                           session_id="return-1")
+        self.assertEqual(learner.skills["untouched"].last_seen_days_ago, 42.0)
+
+    def test_repeated_identical_gap_without_session_id_applied_once(self):
+        learner = self._learner()
+        for _ in range(12):
+            learner.record("practised", True, days_since_last_session=42.0)
+        self.assertEqual(learner.skills["untouched"].last_seen_days_ago, 42.0)
+        # gap=0 re-arms: a later return with the same gap ages again
+        learner.record("practised", True, days_since_last_session=0.0)
+        learner.record("practised", True, days_since_last_session=42.0)
+        self.assertEqual(learner.skills["untouched"].last_seen_days_ago, 84.0)
+
+    def test_practised_skill_spacing_bonus_uses_true_absence(self):
+        learner = self._learner()
+        learner.record("practised", True, days_since_last_session=42.0,
+                       session_id="return-1")
+        self.assertAlmostEqual(learner.skills["practised"].stability_days, 30.0)
+
+    def test_negative_or_nonfinite_gap_refused(self):
+        learner = self._learner()
+        for bad in (-1.0, float("nan"), float("inf")):
+            with self.assertRaises(ValueError):
+                learner.record("practised", True, days_since_last_session=bad)
+            with self.assertRaises(ValueError):
+                learner.begin_session(bad)
+
+    def test_session_id_survives_state_roundtrip(self):
+        learner = self._learner()
+        learner.record("practised", True, days_since_last_session=42.0,
+                       session_id="return-1")
+        restored = state_to_learner("l", learner_to_state(learner))
+        restored.record("practised", True, days_since_last_session=42.0,
+                        session_id="return-1")
+        self.assertEqual(restored.skills["untouched"].last_seen_days_ago, 42.0)
+
+
 class ServerTests(unittest.TestCase):
     def test_api_end_to_end(self):
         from http.server import ThreadingHTTPServer
