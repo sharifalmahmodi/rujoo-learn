@@ -1,0 +1,29 @@
+{
+  "gap_days": 42.0,
+  "responses_in_return_session": 12,
+  "legacy_0_2_0": {
+    "untouched_last_seen_days": 504.0,
+    "untouched_retrievability": 0.1515,
+    "practised_stability_days": 365.0,
+    "first_response_bonus_factor": 1.6
+  },
+  "fixed_0_3_0": {
+    "untouched_last_seen_days": 42.0,
+    "untouched_retrievability": 0.6818,
+    "practised_stability_days": 365.0,
+    "first_response_bonus_factor": 3.0
+  },
+  "correct_ageing_retrievability": 0.6818,
+  "note": "Legacy untouched age is n*G = 12*42 = 504 days for a 42-day absence; legacy practised-skill spacing bonus used gap_days=0. Assignment is a session proxy.",
+  "assistments_2009_2010_exposure": {
+    "rows": 346860,
+    "user_assignments": 66239,
+    "median_responses": 3,
+    "mean_responses": 5.24,
+    "share_assignments_over_1_response": 0.6094,
+    "share_assignments_10plus": 0.1402,
+    "response_weighted_mean_multiplier": 16.39,
+    "share_responses_in_10plus": 0.5011,
+    "preregistered_median_bar_5_tripped": false
+  }
+}

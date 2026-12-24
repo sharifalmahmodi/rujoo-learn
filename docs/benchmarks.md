@@ -97,3 +97,18 @@ Worst-quartile retained rose on every seed (+0.0033 to +0.0082) with mean
 retained not lower: the fix moves minutes to the learners the equity
 weight exists for, at no measured efficiency cost in this simulator.
 Simulation only — the classroom pilot remains the real test.
+
+## Session-gap ageing (0.3.0)
+
+`days_since_last_session` is a property of the return session, but
+<=0.2.0 `record()` added it to every other skill on every response and
+never aged the practised skill. Replay (42-day absence, 12 responses
+reporting the gap): untouched skill aged 504 days, retrievability 0.152
+vs correct 0.682; practised-skill spacing bonus factor 1.6 vs correct
+3.0. Exposure on real ASSISTments 2009-2010 (346,860 responses, 66,239
+user-assignments; assignment is a session proxy): median 3 responses,
+mean 5.24, response-weighted mean multiplier 16.39, 50.1% of responses
+in assignments of 10+. The pre-registered median>=5 bar did not trip and
+is printed in `docs/session-gap.json`; the fix ships on the exact n*G
+defect plus response-weighted exposure. Reproduce:
+`python scripts/session_gap_benchmark.py --data assist2009.csv`.
