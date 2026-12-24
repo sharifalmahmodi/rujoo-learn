@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rujoo-learn"
-version = "0.2.0"
+version = "0.3.0"
 description = "Catch-up learning after interrupted schooling: RUJOO return-uncertainty session scheduling, adapted-PFA mastery model, Arabic teacher console, offline packs, SDK. Zero dependencies."
 readme = "README.md"
 license = { text = "MIT" }

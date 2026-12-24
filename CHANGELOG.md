@@ -3,6 +3,22 @@
 All notable changes follow semantic versioning. Dates are release dates;
 history is never backdated.
 
+## [0.3.0] - 2026-12-24
+### Fixed
+- Session-scoped absence ageing: `days_since_last_session` is now applied
+  once per session to ALL skills (`LearnerState.begin_session`, optional
+  `session_id` on `record()` and `POST /api/events`, persisted in learner
+  state). Before, it was added to every other skill on every response, so
+  reporting a 42-day absence on each of 12 responses aged untouched skills
+  504 days (retrievability 0.152 vs correct 0.682) and the practised
+  skill's spacing bonus used gap 0 (factor 1.6 vs 3.0). Exposure on real
+  ASSISTments 2009-2010 (assignment as session proxy): response-weighted
+  mean multiplier 16.39, 50.1% of responses in assignments of 10+; the
+  pre-registered median>=5 bar did not trip (median 3) and is printed in
+  `docs/session-gap.json` (`scripts/session_gap_benchmark.py`). Negative
+  or non-finite gaps are refused (API 400). Five regression tests added
+  (29 total).
+
 ## [0.2.0] - 2026-12-23
 ### Fixed
 - Shared-device equity weight: "behind" is now 1 minus importance-weighted

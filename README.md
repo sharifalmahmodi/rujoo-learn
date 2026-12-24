@@ -18,6 +18,8 @@ session should contain.
 ![Arabic teacher sheet](docs/screenshots/03-arabic-sheet.png)
 ![Equity allocation before/after](docs/screenshots/04-equity-allocation.png)
 
+![Session-gap ageing before/after](docs/screenshots/05-session-gap.png)
+
 ## The algorithm: RUJOO
 
 **RUJOO — Return-Uncertainty Joint Opportunity Optimizer**, an original
@@ -83,6 +85,13 @@ checksum-sealed pack files (`rujoo pack export/import`) by USB/SD.
   the first measures.
 - Load: 79 plans/s, 40-learner allocation in 0.40s, ~598 event POST/s
   on one laptop process.
+- 0.3.0 session-gap fix: the return absence is applied once per session
+  to all skills (`session_id`), not once per response to every other
+  skill — a 42-day absence reported on 12 responses aged untouched
+  skills 504 days before (retrievability 0.152 vs correct 0.682);
+  response-weighted multiplier on real ASSISTments is 16.39
+  ([benchmarks](docs/benchmarks.md), screenshot above is a rendering of
+  the real benchmark output).
 - 0.2.0 equity fix: the shared-device weight now counts untouched skills
   and forgetting (all-skills retained mastery), not raw mastery over
   touched skills only — worst-quartile retained 0.1741 vs 0.1673 in
