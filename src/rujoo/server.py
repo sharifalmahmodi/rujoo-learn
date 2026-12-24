@@ -6,7 +6,9 @@ Endpoints (JSON, token auth when tokens exist):
   GET  /api/curriculum    skill graph
   GET  /api/learners      list learners
   POST /api/learners      {id, name, class_name}
-  POST /api/events        {learner_id, skill_id, correct, hint_count}
+  POST /api/events        {learner_id, skill_id, correct, hint_count,
+                           days_since_last_session, session_id} (gap applied
+                           once per session_id; see mastery.begin_session)
   POST /api/plan          {learner_id, budget_minutes} -> RUJOO session plan
   POST /api/allocate      {learner_ids, total_minutes} -> shared-device split
   GET  /api/sheet/<id>    printable Arabic teacher sheet (text)
@@ -31,6 +33,8 @@ def state_to_learner(learner_id, state):
         learner.total_attempts = state.get("total_attempts", 0)
         learner.total_correct = state.get("total_correct", 0)
         learner.interactions_since = state.get("interactions_since", {})
+        learner.last_session_id = state.get("last_session_id")
+        learner.last_gap_days = state.get("last_gap_days")
         for sid, sdata in state.get("skills", {}).items():
             learner.skills[sid] = SkillState.from_dict(sdata)
     return learner
@@ -40,6 +44,8 @@ def learner_to_state(learner):
     return {"total_attempts": learner.total_attempts,
             "total_correct": learner.total_correct,
             "interactions_since": learner.interactions_since,
+            "last_session_id": learner.last_session_id,
+            "last_gap_days": learner.last_gap_days,
             "skills": {sid: st.to_dict() for sid, st in learner.skills.items()}}
 
 
@@ -137,10 +143,14 @@ def make_handler(store, curriculum):
                     return self._json(403, {"error": "token with teacher role required"})
                 learner = state_to_learner(body["learner_id"],
                                            store.load_state(body["learner_id"]))
-                learner.record(body["skill_id"], bool(body["correct"]),
-                               int(body.get("hint_count", 0)),
-                               int(body.get("attempt_count", 1)),
-                               float(body.get("days_since_last_session", 0)))
+                try:
+                    learner.record(body["skill_id"], bool(body["correct"]),
+                                   int(body.get("hint_count", 0)),
+                                   int(body.get("attempt_count", 1)),
+                                   float(body.get("days_since_last_session", 0)),
+                                   session_id=body.get("session_id"))
+                except ValueError as exc:
+                    return self._json(400, {"error": str(exc)})
                 store.record_event(body["learner_id"], body["skill_id"],
                                    bool(body["correct"]),
                                    int(body.get("hint_count", 0)),

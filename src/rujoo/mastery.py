@@ -75,6 +75,8 @@ class LearnerState:
     total_attempts: int = 0
     total_correct: int = 0
     interactions_since: dict = field(default_factory=dict)  # skill -> gap count
+    last_session_id: str = None     # session whose gap was already applied
+    last_gap_days: float = None     # gap value already applied (no-id path)
 
     @property
     def overall_rate(self):
@@ -85,13 +87,64 @@ class LearnerState:
             self.skills[skill_id] = SkillState()
         return self.skills[skill_id]
 
+    def age(self, days):
+        """Age every skill by `days` (the absence before a return session).
+
+        Applies to ALL skills, including the one about to be practised, so
+        its spacing gap is the true absence. Negative or non-finite gaps
+        are refused rather than silently rewinding or poisoning the state.
+        """
+        days = float(days)
+        if not math.isfinite(days) or days < 0:
+            raise ValueError(f"days_since_last_session must be finite and >= 0, got {days}")
+        for st in self.skills.values():
+            st.last_seen_days_ago += days
+        return days
+
+    def begin_session(self, days_since_last_session=0.0, session_id=None):
+        """Apply the return-session absence once; returns True if applied.
+
+        The absence is a property of the session, not of each response.
+        Before 0.3.0 record() added it to every other skill on every
+        response, so a client reporting "back after G days" on each of n
+        responses aged untouched skills n*G days and never aged the
+        practised skill (measured in docs/session-gap.json). With a
+        session_id, repeat calls for the same session are no-ops; without
+        one, an explicit begin_session() call always ages.
+        """
+        if session_id is not None and session_id == self.last_session_id:
+            return False
+        self.age(days_since_last_session)
+        if session_id is not None:
+            self.last_session_id = session_id
+        self.last_gap_days = float(days_since_last_session)
+        return True
+
     def record(self, skill_id, correct, hint_count=0, attempt_count=1,
-               days_since_last_session=0.0):
-        """Fold one observed response into the state; returns new mastery."""
-        for sid, st in self.skills.items():
+               days_since_last_session=0.0, session_id=None):
+        """Fold one observed response into the state; returns new mastery.
+
+        days_since_last_session is applied once per session (see
+        begin_session): pass session_id to identify the session exactly.
+        Without one, a repeated identical consecutive gap is treated as
+        the same session and applied once; a gap of 0 re-arms it, so the
+        send-gap-once-then-0 pattern also works. Two distinct sessions
+        with the identical gap and no session_id are indistinguishable
+        from one session -- that is what session_id is for.
+        """
+        gap = float(days_since_last_session)
+        if not math.isfinite(gap) or gap < 0:
+            raise ValueError(f"days_since_last_session must be finite and >= 0, got {gap}")
+        if session_id is not None:
+            self.begin_session(gap, session_id=session_id)
+        elif gap > 0:
+            if gap != self.last_gap_days:
+                self.begin_session(gap)
+        else:
+            self.last_gap_days = None
+        for sid in self.skills:
             if sid != skill_id:
                 self.interactions_since[sid] = self.interactions_since.get(sid, 0) + 1
-                st.last_seen_days_ago += days_since_last_session
         st = self.skill(skill_id)
         st.attempts += 1
         st.correct += 1 if correct else 0
