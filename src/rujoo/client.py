@@ -26,10 +26,19 @@ class RujooClient:
         return self._call("POST", "/api/learners",
                           {"id": learner_id, "name": name, "class_name": class_name})
 
-    def record_event(self, learner_id, skill_id, correct, hint_count=0):
-        return self._call("POST", "/api/events",
-                          {"learner_id": learner_id, "skill_id": skill_id,
-                           "correct": correct, "hint_count": hint_count})
+    def record_event(self, learner_id, skill_id, correct, hint_count=0,
+                     attempt_count=1, days_since_last_session=0.0,
+                     session_id=None):
+        # Before 0.4.0 the SDK could not send attempt_count, the return
+        # absence, or session_id at all, so SDK clients could not report
+        # the gap the session-scoped ageing fix is built around.
+        body = {"learner_id": learner_id, "skill_id": skill_id,
+                "correct": correct, "hint_count": hint_count,
+                "attempt_count": attempt_count,
+                "days_since_last_session": days_since_last_session}
+        if session_id is not None:
+            body["session_id"] = session_id
+        return self._call("POST", "/api/events", body)
 
     def plan(self, learner_id, budget_minutes=24):
         return self._call("POST", "/api/plan",

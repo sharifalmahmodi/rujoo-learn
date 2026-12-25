@@ -11,6 +11,8 @@ import hashlib
 import json
 import time
 
+from .request import RequestContractError, check_str
+
 PACK_VERSION = 1
 
 
@@ -37,6 +39,8 @@ def export_pack(store, curriculum, learner_ids=None):
 
 
 def verify_pack(pack):
+    if type(pack) is not dict:
+        return False, "pack must be a JSON object"
     if pack.get("pack_version") != PACK_VERSION:
         return False, f"unsupported pack_version {pack.get('pack_version')}"
     checksum = pack.get("checksum")
@@ -50,8 +54,20 @@ def import_pack(store, pack, actor="coordinator"):
     ok, message = verify_pack(pack)
     if not ok:
         raise ValueError(message)
+    learners = pack.get("learners")
+    if type(learners) is not list:
+        raise RequestContractError("pack learners must be a list")
+    ids = []
+    for learner in learners:
+        if type(learner) is not dict or "id" not in learner:
+            raise RequestContractError("pack learner entry needs an id")
+        ids.append(check_str("pack learner id", learner["id"]))
+    duplicates = sorted({i for i in ids if ids.count(i) > 1})
+    if duplicates:
+        raise RequestContractError(
+            f"pack contains duplicate learner id(s): {', '.join(duplicates)}")
     imported = 0
-    for learner in pack["learners"]:
+    for learner in learners:
         store.add_learner(learner["id"], learner.get("name", ""),
                           learner.get("class_name", ""))
         if learner.get("state"):

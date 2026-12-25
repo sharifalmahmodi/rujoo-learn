@@ -9,6 +9,7 @@ from .curriculum import default_curriculum
 from .mastery import LearnerState, SkillState
 from .packs import export_pack, import_pack
 from .report import learner_sheet
+from .request import RequestContractError, check_int, check_number
 from .rujoo import Rujoo
 from .server import learner_to_state, serve, state_to_learner
 from .store import Store
@@ -55,47 +56,70 @@ def main(argv=None):
     p_bench.add_argument("--learners", type=int, default=40)
     args = parser.parse_args(argv)
     curriculum = default_curriculum()
+    try:
+        return _dispatch(args, curriculum)
+    except (RequestContractError, ValueError, OSError) as exc:
+        # Named refusal, exit 3 (0.4.0): before, --minutes nan planned
+        # unbounded, an unknown learner planned against a phantom
+        # state, and a bad pack file crashed with a traceback.
+        print(f"error: {exc}", file=sys.stderr)
+        return 3
 
-    if args.command == "demo":
-        learner = demo_learner()
-        plan = Rujoo(curriculum).plan(learner, budget_minutes=24)
-        print(learner_sheet(curriculum, learner, plan, "متعلم عائد بعد انقطاع"))
-        print(json.dumps(plan.to_dict(), ensure_ascii=False, indent=1))
-    elif args.command == "plan":
-        store = Store(args.db)
-        learner = state_to_learner(args.learner_id, store.load_state(args.learner_id))
-        plan = Rujoo(curriculum).plan(learner, budget_minutes=args.minutes)
-        store.save_plan(args.learner_id, plan.to_dict())
-        print(json.dumps(plan.to_dict(), ensure_ascii=False, indent=1))
-    elif args.command == "sheet":
-        store = Store(args.db)
-        learner = state_to_learner(args.learner_id, store.load_state(args.learner_id))
-        plan = Rujoo(curriculum).plan(learner, budget_minutes=args.minutes)
-        print(learner_sheet(curriculum, learner, plan))
-    elif args.command == "serve":
-        serve(args.host, args.port, args.db, curriculum)
-    elif args.command == "worker":
-        from .worker import run_once
-        print(json.dumps(run_once(args.db), ensure_ascii=False, indent=1))
-    elif args.command == "pack":
-        store = Store(args.db)
-        if args.action == "export":
-            pack = export_pack(store, curriculum)
-            with open(args.file, "w", encoding="utf-8") as fh:
-                json.dump(pack, fh, ensure_ascii=False)
-            print(f"exported {len(pack['learners'])} learners -> {args.file}")
-        else:
-            with open(args.file, encoding="utf-8") as fh:
-                pack = json.load(fh)
-            print(f"imported {import_pack(store, pack)} learners")
-    elif args.command == "token":
-        store = Store(args.db)
-        print(store.create_token(args.role, args.label))
-        print("Store this token now; only its hash is kept.", file=sys.stderr)
-    elif args.command == "benchmark":
-        from .simulator import run_benchmark
-        print(json.dumps(run_benchmark(learners=args.learners), indent=1))
-    return 0
+
+def _dispatch(args, curriculum):
+
+        if args.command == "demo":
+            learner = demo_learner()
+            plan = Rujoo(curriculum).plan(learner, budget_minutes=24)
+            print(learner_sheet(curriculum, learner, plan, "متعلم عائد بعد انقطاع"))
+            print(json.dumps(plan.to_dict(), ensure_ascii=False, indent=1))
+        elif args.command == "plan":
+            check_number("budget_minutes (--minutes)", args.minutes, 0)
+            store = Store(args.db)
+            if not store.has_learner(args.learner_id):
+                raise RequestContractError(
+                    f"unknown learner_id {args.learner_id!r}")
+            learner = state_to_learner(args.learner_id, store.load_state(args.learner_id))
+            plan = Rujoo(curriculum).plan(learner, budget_minutes=args.minutes)
+            store.save_plan(args.learner_id, plan.to_dict())
+            print(json.dumps(plan.to_dict(), ensure_ascii=False, indent=1))
+        elif args.command == "sheet":
+            check_number("budget_minutes (--minutes)", args.minutes, 0)
+            store = Store(args.db)
+            if not store.has_learner(args.learner_id):
+                raise RequestContractError(
+                    f"unknown learner_id {args.learner_id!r}")
+            learner = state_to_learner(args.learner_id, store.load_state(args.learner_id))
+            plan = Rujoo(curriculum).plan(learner, budget_minutes=args.minutes)
+            print(learner_sheet(curriculum, learner, plan))
+        elif args.command == "serve":
+            if not 0 <= args.port <= 65535:
+                raise RequestContractError(
+                    f"port must be between 0 and 65535, got {args.port}")
+            serve(args.host, args.port, args.db, curriculum)
+        elif args.command == "worker":
+            from .worker import run_once
+            print(json.dumps(run_once(args.db), ensure_ascii=False, indent=1))
+        elif args.command == "pack":
+            store = Store(args.db)
+            if args.action == "export":
+                pack = export_pack(store, curriculum)
+                with open(args.file, "w", encoding="utf-8") as fh:
+                    json.dump(pack, fh, ensure_ascii=False)
+                print(f"exported {len(pack['learners'])} learners -> {args.file}")
+            else:
+                with open(args.file, encoding="utf-8") as fh:
+                    pack = json.load(fh)
+                print(f"imported {import_pack(store, pack)} learners")
+        elif args.command == "token":
+            store = Store(args.db)
+            print(store.create_token(args.role, args.label))
+            print("Store this token now; only its hash is kept.", file=sys.stderr)
+        elif args.command == "benchmark":
+            check_int("learners (--learners)", args.learners, 1)
+            from .simulator import run_benchmark
+            print(json.dumps(run_benchmark(learners=args.learners), indent=1))
+        return 0
 
 
 if __name__ == "__main__":

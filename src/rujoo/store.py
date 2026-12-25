@@ -13,6 +13,8 @@ import secrets
 import sqlite3
 import time
 
+from .request import check_int, check_str
+
 SCHEMA_VERSION = 2
 ROLES = ("teacher", "coordinator", "admin")
 
@@ -82,7 +84,18 @@ class Store:
         return [dict(r) for r in rows]
 
     # -- learners / events / plans ---------------------------------------
+    def has_learner(self, learner_id):
+        row = self.conn.execute("SELECT 1 FROM learners WHERE id=?",
+                                (learner_id,)).fetchone()
+        return row is not None
+
     def add_learner(self, learner_id, name="", class_name=""):
+        # Strict contract (0.4.0): a numeric id used to be stored as
+        # text while the API echoed the number back, so the id the
+        # client held never matched the id in the store.
+        check_str("id", learner_id)
+        check_str("name", name, allow_empty=True)
+        check_str("class_name", class_name, allow_empty=True)
         self.conn.execute(
             "INSERT OR REPLACE INTO learners (id, name, class_name, created_at, state_json) "
             "VALUES (?,?,?,?,COALESCE((SELECT state_json FROM learners WHERE id=?),'{}'))",
@@ -106,6 +119,10 @@ class Store:
         return json.loads(row["state_json"] or "{}") if row else None
 
     def record_event(self, learner_id, skill_id, correct, hint_count=0, attempt_count=1):
+        check_str("learner_id", learner_id)
+        check_str("skill_id", skill_id)
+        check_int("hint_count", hint_count, 0)
+        check_int("attempt_count", attempt_count, 1)
         self.conn.execute(
             "INSERT INTO events (learner_id, skill_id, correct, hint_count, "
             "attempt_count, created_at) VALUES (?,?,?,?,?,?)",

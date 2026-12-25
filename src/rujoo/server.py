@@ -18,11 +18,14 @@ from __future__ import annotations
 
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from .curriculum import default_curriculum
 from .mastery import LearnerState, SkillState, predict_correct
 from .report import learner_sheet
+from .request import (RequestContractError, parse_allocate_request,
+                      parse_event_request, parse_learner_request,
+                      parse_plan_request)
 from .rujoo import Rujoo
 from .store import Store
 
@@ -90,7 +93,12 @@ def make_handler(store, curriculum):
             self._send(code, json.dumps(obj, ensure_ascii=False))
 
         def _body(self):
-            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                raise RequestContractError("invalid Content-Length") from None
+            if length < 0:
+                raise RequestContractError("invalid Content-Length")
             if not length:
                 return {}
             return json.loads(self.rfile.read(length).decode("utf-8"))
@@ -119,7 +127,9 @@ def make_handler(store, curriculum):
             if path == "/api/learners":
                 return self._json(200, {"learners": store.list_learners()})
             if path.startswith("/api/sheet/"):
-                learner_id = path.split("/", 3)[3]
+                learner_id = unquote(path.split("/", 3)[3])
+                if not store.has_learner(learner_id):
+                    return self._json(404, {"error": f"unknown learner_id {learner_id!r}"})
                 learner = state_to_learner(learner_id, store.load_state(learner_id))
                 plan = planner.plan(learner, budget_minutes=24)
                 return self._send(200, learner_sheet(curriculum, learner, plan),
@@ -128,52 +138,67 @@ def make_handler(store, curriculum):
 
         def do_POST(self):
             path = urlparse(self.path).path
+            if path not in ("/api/learners", "/api/events", "/api/plan",
+                            "/api/allocate"):
+                return self._json(404, {"error": "not found"})
+            # Every write needs the same token check; before 0.4.0 plan
+            # and allocate skipped it (and plan writes a plan row).
+            if not self._require(("teacher", "coordinator", "admin")):
+                return self._json(403, {"error": "token with teacher role required"})
             try:
                 body = self._body()
+                if path == "/api/learners":
+                    req = parse_learner_request(body)
+                    store.add_learner(req["id"], req["name"], req["class_name"])
+                    return self._json(201, {"id": req["id"]})
+                if path == "/api/events":
+                    req = parse_event_request(body, curriculum.skills)
+                    if not store.has_learner(req["learner_id"]):
+                        return self._json(404, {"error":
+                            f"unknown learner_id {req['learner_id']!r}"})
+                    learner = state_to_learner(
+                        req["learner_id"], store.load_state(req["learner_id"]))
+                    learner.record(req["skill_id"], req["correct"],
+                                   req["hint_count"], req["attempt_count"],
+                                   req["days_since_last_session"],
+                                   session_id=req["session_id"])
+                    store.record_event(req["learner_id"], req["skill_id"],
+                                       req["correct"], req["hint_count"],
+                                       req["attempt_count"])
+                    store.save_state(req["learner_id"],
+                                     learner_to_state(learner))
+                    return self._json(200, {
+                        "mastery": round(
+                            learner.skills[req["skill_id"]].mastery, 3),
+                        "predicted_next": round(
+                            predict_correct(learner, req["skill_id"]), 3)})
+                if path == "/api/plan":
+                    req = parse_plan_request(body)
+                    if not store.has_learner(req["learner_id"]):
+                        return self._json(404, {"error":
+                            f"unknown learner_id {req['learner_id']!r}"})
+                    learner = state_to_learner(
+                        req["learner_id"], store.load_state(req["learner_id"]))
+                    plan = planner.plan(learner,
+                                        budget_minutes=req["budget_minutes"])
+                    store.save_plan(req["learner_id"], plan.to_dict())
+                    return self._json(200, plan.to_dict())
+                req = parse_allocate_request(body)
+                unknown = [lid for lid in req["learner_ids"]
+                           if not store.has_learner(lid)]
+                if unknown:
+                    return self._json(404, {"error":
+                        f"unknown learner_id {unknown[0]!r}"})
+                learners = [state_to_learner(lid, store.load_state(lid))
+                            for lid in req["learner_ids"]]
+                plans = planner.allocate_class(
+                    learners, total_minutes=req["total_minutes"])
+                return self._json(200, {lid: p.to_dict()
+                                        for lid, p in plans.items()})
+            except RequestContractError as exc:
+                return self._json(400, {"error": str(exc)})
             except (ValueError, UnicodeDecodeError):
                 return self._json(400, {"error": "invalid JSON body"})
-            if path == "/api/learners":
-                if not self._require(("teacher", "coordinator", "admin")):
-                    return self._json(403, {"error": "token with teacher role required"})
-                store.add_learner(body["id"], body.get("name", ""),
-                                  body.get("class_name", ""))
-                return self._json(201, {"id": body["id"]})
-            if path == "/api/events":
-                if not self._require(("teacher", "coordinator", "admin")):
-                    return self._json(403, {"error": "token with teacher role required"})
-                learner = state_to_learner(body["learner_id"],
-                                           store.load_state(body["learner_id"]))
-                try:
-                    learner.record(body["skill_id"], bool(body["correct"]),
-                                   int(body.get("hint_count", 0)),
-                                   int(body.get("attempt_count", 1)),
-                                   float(body.get("days_since_last_session", 0)),
-                                   session_id=body.get("session_id"))
-                except ValueError as exc:
-                    return self._json(400, {"error": str(exc)})
-                store.record_event(body["learner_id"], body["skill_id"],
-                                   bool(body["correct"]),
-                                   int(body.get("hint_count", 0)),
-                                   int(body.get("attempt_count", 1)))
-                store.save_state(body["learner_id"], learner_to_state(learner))
-                return self._json(200, {
-                    "mastery": round(learner.skills[body["skill_id"]].mastery, 3),
-                    "predicted_next": round(
-                        predict_correct(learner, body["skill_id"]), 3)})
-            if path == "/api/plan":
-                learner = state_to_learner(body["learner_id"],
-                                           store.load_state(body["learner_id"]))
-                plan = planner.plan(learner,
-                                    budget_minutes=float(body.get("budget_minutes", 24)))
-                store.save_plan(body["learner_id"], plan.to_dict())
-                return self._json(200, plan.to_dict())
-            if path == "/api/allocate":
-                learners = [state_to_learner(lid, store.load_state(lid))
-                            for lid in body["learner_ids"]]
-                plans = planner.allocate_class(
-                    learners, total_minutes=float(body["total_minutes"]))
-                return self._json(200, {lid: p.to_dict() for lid, p in plans.items()})
-            return self._json(404, {"error": "not found"})
 
     return Handler
 

@@ -31,6 +31,9 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
+from .request import (RequestContractError, check_int, check_number,
+                      check_str)
+
 # Default return-horizon distribution for interrupted schooling: the next
 # session might be tomorrow, next week, next month, or after a term break.
 DEFAULT_HORIZONS = [(1, 0.20), (7, 0.35), (30, 0.30), (90, 0.15)]
@@ -84,19 +87,39 @@ class Rujoo:
                  diagnostic_weight=0.05, frustration_weight=0.25,
                  prereq_threshold=0.55, max_new=3, eta=0.30):
         self.curriculum = curriculum
-        self.horizons = horizons or DEFAULT_HORIZONS
-        total = sum(p for _, p in self.horizons)
-        self.horizons = [(d, p / total) for d, p in self.horizons]
-        self.unlock_weight = unlock_weight
-        self.diagnostic_weight = diagnostic_weight
-        self.frustration_weight = frustration_weight
-        self.prereq_threshold = prereq_threshold
-        self.max_new = max_new
-        self.eta = eta
+        # Strict contract (0.4.0): a NaN budget/eta or negative horizon
+        # weight used to flow through every comparison as False and
+        # produce a plausible-looking plan that honoured nothing.
+        raw_horizons = DEFAULT_HORIZONS if horizons is None else horizons
+        try:
+            pairs = [(check_number("horizon days", d, 0, exclusive_minimum=True),
+                      check_number("horizon probability", p, 0))
+                     for d, p in raw_horizons]
+        except TypeError:
+            raise RequestContractError(
+                "horizons must be (days, probability) pairs") from None
+        total = sum(p for _, p in pairs)
+        if not pairs or total <= 0:
+            raise RequestContractError(
+                "horizons need at least one pair with probability > 0")
+        self.horizons = [(d, p / total) for d, p in pairs]
+        self.unlock_weight = check_number("unlock_weight", unlock_weight, 0)
+        self.diagnostic_weight = check_number("diagnostic_weight",
+                                              diagnostic_weight, 0)
+        self.frustration_weight = check_number("frustration_weight",
+                                               frustration_weight, 0)
+        self.prereq_threshold = check_number("prereq_threshold",
+                                             prereq_threshold, 0, 1)
+        self.max_new = check_int("max_new", max_new, 0)
+        self.eta = check_number("eta", eta, 0, 1)
 
     # -- scoring ---------------------------------------------------------
     def score_skill(self, learner, skill_id, planned=()):
         """Marginal value of practising skill_id in this session."""
+        check_str("skill_id", skill_id)
+        if skill_id not in self.curriculum.skills:
+            raise RequestContractError(
+                f"skill_id {skill_id!r} is not in the curriculum")
         skill = self.curriculum.skills[skill_id]
         st = learner.skills.get(skill_id)
         from .mastery import SkillState
@@ -166,7 +189,9 @@ class Rujoo:
 
     # -- planning --------------------------------------------------------
     def plan(self, learner, budget_minutes=24.0, max_new=None):
-        max_new = self.max_new if max_new is None else max_new
+        budget_minutes = check_number("budget_minutes", budget_minutes, 0)
+        max_new = self.max_new if max_new is None else check_int(
+            "max_new", max_new, 0)
         planned, chosen, used, new_count = [], [], 0.0, 0
         # Greedy by value per minute, rescored as the plan grows so
         # prerequisite closure and diminishing returns are honoured.
@@ -276,6 +301,18 @@ class Rujoo:
                 weight += skill.importance
             return 1.0 - (total / weight if weight else 0.0)
 
+        total_minutes = check_number("total_minutes", total_minutes, 0)
+        per_learner_cap = check_number("per_learner_cap", per_learner_cap, 0)
+        learners = list(learners)
+        ids = [check_str("learner_id", l.learner_id) for l in learners]
+        duplicates = sorted({i for i in ids if ids.count(i) > 1})
+        if duplicates:
+            # Before 0.4.0 duplicates collapsed in the weights/plans
+            # dicts: one entry silently overwrote the other and device
+            # minutes vanished from the returned total.
+            raise RequestContractError(
+                f"duplicate learner_id(s) in allocation: "
+                f"{', '.join(duplicates)}")
         weights = {l.learner_id: 0.5 + behind(l) for l in learners}
         total_weight = sum(weights.values()) or 1.0
         plans, spent = {}, 0.0

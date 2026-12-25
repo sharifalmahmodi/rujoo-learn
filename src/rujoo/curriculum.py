@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 
+from .request import (RequestContractError, check_number, check_str)
+
 
 @dataclass(frozen=True)
 class Skill:
@@ -28,14 +30,35 @@ class Curriculum:
     skills: dict = field(default_factory=dict)  # id -> Skill, insertion ordered
 
     def __post_init__(self):
-        for skill in self.skills.values():
-            for pre in skill.prerequisites:
+        # Strict contract (0.4.0): NaN minutes used to pass `<= 0` and
+        # negative/NaN importance was unchecked, so a typo'd curriculum
+        # JSON produced plans honouring nothing.
+        if type(self.skills) is not dict or not self.skills:
+            raise RequestContractError("curriculum needs at least one skill")
+        for key, skill in self.skills.items():
+            check_str("skill id", skill.id)
+            if key != skill.id:
+                raise RequestContractError(
+                    f"skill key {key!r} does not match skill id {skill.id!r}")
+            check_str(f"{skill.id} name_ar", skill.name_ar, allow_empty=True)
+            check_str(f"{skill.id} name_en", skill.name_en, allow_empty=True)
+            if type(skill.prerequisites) not in (tuple, list):
+                raise RequestContractError(
+                    f"{skill.id}: prerequisites must be a list of skill ids, "
+                    f"got {skill.prerequisites!r}")
+            prereqs = tuple(check_str(f"{skill.id} prerequisite", pre)
+                            for pre in skill.prerequisites)
+            if len(set(prereqs)) != len(prereqs):
+                raise RequestContractError(
+                    f"{skill.id}: duplicate prerequisites")
+            object.__setattr__(skill, "prerequisites", prereqs)
+            for pre in prereqs:
                 if pre not in self.skills:
                     raise ValueError(f"{skill.id}: unknown prerequisite {pre}")
-            if skill.minutes <= 0:
-                raise ValueError(f"{skill.id}: minutes must be positive")
-            if not 0.0 <= skill.difficulty <= 1.0:
-                raise ValueError(f"{skill.id}: difficulty outside [0,1]")
+            check_number(f"{skill.id} minutes", skill.minutes, 0,
+                         exclusive_minimum=True)
+            check_number(f"{skill.id} difficulty", skill.difficulty, 0, 1)
+            check_number(f"{skill.id} importance", skill.importance, 0)
         self._check_acyclic()
         self._dependents = {sid: [] for sid in self.skills}
         for skill in self.skills.values():
@@ -100,18 +123,58 @@ class Curriculum:
 
 
 def load_curriculum(data):
-    """Build a Curriculum from a dict or a JSON string."""
+    """Build a Curriculum from a dict or a JSON string.
+
+    Strict (0.4.0): duplicate skill ids are refused instead of silently
+    overwriting (last wins), numbers must be numbers (not "3"), unknown
+    keys are refused, and prerequisites must be a list of ids -- a bare
+    string used to iterate as single characters.
+    """
     if isinstance(data, str):
         data = json.loads(data)
+    if type(data) is not dict:
+        raise RequestContractError(
+            f"curriculum must be a JSON object, got {data!r}")
+    unknown = sorted(set(data) - {"skills"})
+    if unknown:
+        raise RequestContractError(
+            f"unknown curriculum field(s): {', '.join(unknown)}")
+    rows = data.get("skills")
+    if type(rows) is not list or not rows:
+        raise RequestContractError("curriculum skills must be a non-empty list")
+    allowed = {"id", "name_ar", "name_en", "prerequisites", "minutes",
+               "difficulty", "importance"}
     skills = {}
-    for row in data["skills"]:
-        skills[row["id"]] = Skill(
-            id=row["id"], name_ar=row.get("name_ar", row["id"]),
-            name_en=row.get("name_en", row["id"]),
-            prerequisites=tuple(row.get("prerequisites", ())),
-            minutes=float(row.get("minutes", 3.0)),
-            difficulty=float(row.get("difficulty", 0.5)),
-            importance=float(row.get("importance", 1.0)))
+    for row in rows:
+        if type(row) is not dict:
+            raise RequestContractError(f"skill row must be an object, got {row!r}")
+        unknown = sorted(set(row) - allowed)
+        if unknown:
+            raise RequestContractError(
+                f"unknown skill field(s): {', '.join(unknown)}")
+        if "id" not in row:
+            raise RequestContractError("skill id is required")
+        sid = check_str("skill id", row["id"])
+        if sid in skills:
+            raise RequestContractError(f"duplicate skill id {sid!r}")
+        prereqs = row.get("prerequisites", [])
+        if type(prereqs) is not list:
+            raise RequestContractError(
+                f"{sid}: prerequisites must be a list of skill ids, "
+                f"got {prereqs!r}")
+        skills[sid] = Skill(
+            id=sid,
+            name_ar=check_str(f"{sid} name_ar", row.get("name_ar", sid),
+                              allow_empty=True),
+            name_en=check_str(f"{sid} name_en", row.get("name_en", sid),
+                              allow_empty=True),
+            prerequisites=tuple(prereqs),
+            minutes=float(check_number(f"{sid} minutes", row.get("minutes", 3.0), 0,
+                                 exclusive_minimum=True)),
+            difficulty=float(check_number(f"{sid} difficulty",
+                                    row.get("difficulty", 0.5), 0, 1)),
+            importance=float(check_number(f"{sid} importance",
+                                    row.get("importance", 1.0), 0)))
     return Curriculum(skills)
 
 

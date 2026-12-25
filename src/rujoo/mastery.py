@@ -18,6 +18,8 @@ import math
 import os
 from dataclasses import dataclass, field
 
+from .request import check_bool, check_int, check_number, check_str
+
 _MODEL_PATH = os.path.join(os.path.dirname(__file__), "model.json")
 
 
@@ -94,9 +96,7 @@ class LearnerState:
         its spacing gap is the true absence. Negative or non-finite gaps
         are refused rather than silently rewinding or poisoning the state.
         """
-        days = float(days)
-        if not math.isfinite(days) or days < 0:
-            raise ValueError(f"days_since_last_session must be finite and >= 0, got {days}")
+        days = check_number("days_since_last_session", days, 0)
         for st in self.skills.values():
             st.last_seen_days_ago += days
         return days
@@ -112,6 +112,8 @@ class LearnerState:
         session_id, repeat calls for the same session are no-ops; without
         one, an explicit begin_session() call always ages.
         """
+        if session_id is not None:
+            check_str("session_id", session_id)
         if session_id is not None and session_id == self.last_session_id:
             return False
         self.age(days_since_last_session)
@@ -132,9 +134,17 @@ class LearnerState:
         with the identical gap and no session_id are indistinguishable
         from one session -- that is what session_id is for.
         """
-        gap = float(days_since_last_session)
-        if not math.isfinite(gap) or gap < 0:
-            raise ValueError(f"days_since_last_session must be finite and >= 0, got {gap}")
+        # Strict contract (0.4.0): no coercions. Before, a negative
+        # hint_count made evidence > 1 and inflated mastery, and
+        # attempt_count <= 0 poisoned the burden feature silently.
+        check_str("skill_id", skill_id)
+        check_bool("correct", correct)
+        check_int("hint_count", hint_count, 0)
+        check_int("attempt_count", attempt_count, 1)
+        if session_id is not None:
+            check_str("session_id", session_id)
+        gap = check_number("days_since_last_session",
+                           days_since_last_session, 0)
         if session_id is not None:
             self.begin_session(gap, session_id=session_id)
         elif gap > 0:

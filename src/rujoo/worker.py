@@ -13,12 +13,14 @@ import os
 import time
 
 from .curriculum import default_curriculum
+from .request import check_number
 from .rujoo import Rujoo
 from .server import learner_to_state, state_to_learner
 from .store import Store
 
 
 def run_once(db_path="rujoo.db", budget_minutes=24.0, state_file=None):
+    budget_minutes = check_number("budget_minutes", budget_minutes, 0)
     store = Store(db_path)
     curriculum = default_curriculum()
     planner = Rujoo(curriculum)
