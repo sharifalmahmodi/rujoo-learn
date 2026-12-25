@@ -112,3 +112,25 @@ in assignments of 10+. The pre-registered median>=5 bar did not trip and
 is printed in `docs/session-gap.json`; the fix ships on the exact n*G
 defect plus response-weighted exposure. Reproduce:
 `python scripts/session_gap_benchmark.py --data assist2009.csv`.
+
+## Request contract (0.4.0)
+
+Every door coerced instead of validating: `correct: "false"` recorded
+as a correct answer (mastery 0.4475 after one such response), typo'd
+`budget_minute: 6` planned at the 24-minute default, NaN budget bounded
+nothing (30.0-minute/10-item demo plan at a nominal 24), unknown
+learner/skill events succeeded against phantom state, duplicate
+allocate ids returned 2 entries and 30 of 60 device minutes, NaN
+allocate total returned 36 minutes, and `hint_count: -5` inflated
+mastery to 0.71 vs 0.4475 at 0 hints. On a preregistered 40-case
+invalid-input grid (legacy 0.3.0 parsing reproduced in-script and
+labelled, verified against live 0.3.0 probes before the fix): legacy
+silently accepted 36, crashed unnamed on 4, refused 0 by name; 0.4.0
+refuses 40/40 by field name (HTTP 400/404, CLI exit 3). The
+preregistered NaN-plan >72-minute bar did not trip (30 minutes;
+max_new/prerequisite caps bound it) and is printed, not rewritten, in
+`docs/request-contract.json`. Clean controls (demo plan, distinct
+allocation, valid event) are byte-identical to 0.3.0 by hash; headline
+mastery/simulator metrics are unchanged and were not re-run (no model
+or scoring change). Reproduce:
+`python scripts/request_contract_benchmark.py`.

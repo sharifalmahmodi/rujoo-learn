@@ -1,0 +1,234 @@
+{
+ "grid_cases": 40,
+ "legacy_silently_accepted": 36,
+ "legacy_unnamed_crashes": 4,
+ "legacy_refused_by_name": 0,
+ "fixed_refused_by_name": 40,
+ "harm": {
+  "nan_budget_demo_plan": {
+   "items": 10,
+   "total_minutes": 30.0
+  },
+  "typo_budget_key_intended_6_planned_budget": 24.0,
+  "correct_false_string_mastery_after": 0.4475,
+  "correct_false_string_recorded_correct": true,
+  "negative_hint_mastery": 0.71,
+  "zero_hint_mastery": 0.4475,
+  "duplicate_allocate_ids_supplied": 3,
+  "duplicate_allocate_entries_returned": 2,
+  "duplicate_allocate_minutes_returned_of_60": 30.0,
+  "nan_total_allocate_minutes_returned": 36.0
+ },
+ "controls_identical_to_0_3_0": true,
+ "preregistered_bars": {
+  "B1_legacy_accepts_at_least_half_and_fixed_refuses_all": true,
+  "B2_nan_plan_over_72_and_typo_budget_24": false,
+  "B2_note": "did NOT trip as written: NaN plan is 30.0 minutes (max_new and prerequisite caps bound it; the budget bound nothing). Typo-key half tripped (24 not 6). Bar not rewritten; ship rests on B1/B3/B4.",
+  "B3_false_recorded_correct_and_unknowns_accepted": true,
+  "B4_duplicate_allocate_loses_entry": true,
+  "B5_controls_byte_identical": true
+ },
+ "headline_metrics": "unchanged; mastery AUC / simulator numbers not re-run (no model or scoring change)",
+ "rows": [
+  {
+   "case": "event correct='false'",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "event correct=1",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "event correct=None",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "event hint_count=-1",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "event hint_count=1.9",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "event hint_count='2'",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "event attempt_count=0",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "event attempt_count=-2",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "event unknown skill",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "event unknown learner",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "event typo gap key",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "event unknown extra key",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "event session_id=42",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "event missing correct",
+   "legacy_0_3_0": "unnamed_crash:KeyError",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "plan budget=NaN",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "plan budget=-5",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "plan budget='24'",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "plan budget=True",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "plan typo budget key",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "plan unknown learner",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "plan missing learner_id",
+   "legacy_0_3_0": "unnamed_crash:KeyError",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "allocate duplicate ids",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "allocate total=NaN",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "allocate total=-10",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "allocate learner_ids='l1'",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "allocate unknown id",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "learner missing id",
+   "legacy_0_3_0": "unnamed_crash:KeyError",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "learner id=123",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "learner id=''",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "learner name=123",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "core plan max_new=-1",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "core horizon probability=-1",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "core horizon probability=NaN",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "core eta=NaN",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "core record hint_count=-5",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "curriculum duplicate id",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "curriculum minutes=NaN",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "curriculum importance=-2",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "curriculum prerequisites='whole-numbers'",
+   "legacy_0_3_0": "unnamed_crash:ValueError",
+   "fixed_0_4_0": "refused_by_name"
+  },
+  {
+   "case": "curriculum minutes='3'",
+   "legacy_0_3_0": "silently_accepted",
+   "fixed_0_4_0": "refused_by_name"
+  }
+ ]
+}
