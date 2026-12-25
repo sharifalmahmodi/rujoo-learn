@@ -8,7 +8,8 @@ import urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from rujoo import BKT, LearnerState, Rujoo, SkillState, default_curriculum, load_curriculum
+from rujoo import (BKT, LearnerState, RequestContractError, Rujoo, SkillState,
+                   default_curriculum, load_curriculum)
 from rujoo.cli import demo_learner
 from rujoo.client import RujooClient
 from rujoo.mastery import predict_correct
@@ -291,6 +292,133 @@ class ServerTests(unittest.TestCase):
         finally:
             server.shutdown()
             store.close()
+            tmp.cleanup()
+
+
+class RequestContractTests(unittest.TestCase):
+    """0.4.0: no coercions, no typo keys, no phantom identity."""
+
+    def test_event_contract_refuses_coercions_and_typos(self):
+        from rujoo.request import parse_event_request
+        skills = default_curriculum().skills
+        base = {"learner_id": "l1", "skill_id": "multiplication",
+                "correct": True}
+        for bad in ({"correct": "false"}, {"correct": 1},
+                    {"hint_count": -1}, {"hint_count": 1.9},
+                    {"attempt_count": 0}, {"skill_id": "astrology"},
+                    {"days_since_last_sesion": 42}, {"session_id": 42}):
+            with self.assertRaises(RequestContractError, msg=str(bad)):
+                parse_event_request({**base, **bad}, skills)
+        ok = parse_event_request({**base, "hint_count": 0,
+                                  "days_since_last_session": 42,
+                                  "session_id": "s1"}, skills)
+        self.assertEqual(ok["days_since_last_session"], 42)
+
+    def test_plan_and_allocate_contract(self):
+        from rujoo.request import (parse_allocate_request,
+                                   parse_plan_request)
+        for bad in ({"learner_id": "l1", "budget_minutes": float("nan")},
+                    {"learner_id": "l1", "budget_minutes": -5},
+                    {"learner_id": "l1", "budget_minute": 6},
+                    {"budget_minutes": 24}):
+            with self.assertRaises(RequestContractError, msg=str(bad)):
+                parse_plan_request(bad)
+        self.assertEqual(parse_plan_request(
+            {"learner_id": "l1", "budget_minutes": 0})["budget_minutes"], 0)
+        with self.assertRaises(RequestContractError):
+            parse_allocate_request({"learner_ids": ["l1", "l1"],
+                                    "total_minutes": 60})
+        with self.assertRaises(RequestContractError):
+            parse_allocate_request({"learner_ids": "l1",
+                                    "total_minutes": 30})
+
+    def test_core_planner_and_record_validation(self):
+        planner = Rujoo(default_curriculum())
+        learner = LearnerState("l1")
+        with self.assertRaises(RequestContractError):
+            planner.plan(learner, budget_minutes=float("nan"))
+        with self.assertRaises(RequestContractError):
+            planner.plan(learner, 60, max_new=-1)
+        with self.assertRaises(RequestContractError):
+            Rujoo(default_curriculum(), horizons=[(1, -1), (30, 2)])
+        with self.assertRaises(RequestContractError):
+            Rujoo(default_curriculum(), eta=float("nan"))
+        with self.assertRaises(RequestContractError):
+            planner.allocate_class([learner, LearnerState("l1")],
+                                   total_minutes=60)
+        with self.assertRaises(RequestContractError):
+            learner.record("multiplication", True, hint_count=-5)
+        with self.assertRaises(RequestContractError):
+            learner.record("multiplication", "false")
+        # Legal edges stay legal.
+        self.assertEqual(planner.plan(learner, budget_minutes=0).items, [])
+        self.assertEqual(planner.allocate_class([], total_minutes=0), {})
+
+    def test_curriculum_contract(self):
+        for rows in ([{"id": "a"}, {"id": "a", "minutes": 5}],
+                     [{"id": "a", "minutes": float("nan")}],
+                     [{"id": "a", "importance": -2}],
+                     [{"id": "a", "minutes": "3"}],
+                     [{"id": "whole-numbers"},
+                      {"id": "b", "prerequisites": "whole-numbers"}]):
+            with self.assertRaises(RequestContractError, msg=str(rows)):
+                load_curriculum({"skills": rows})
+
+    def test_api_refuses_phantom_and_string_false(self):
+        import urllib.error
+        from http.server import ThreadingHTTPServer
+        tmp = tempfile.TemporaryDirectory()
+        store = Store(os.path.join(tmp.name, "api.db"))
+        server = ThreadingHTTPServer(("127.0.0.1", 0),
+                                     make_handler(store, default_curriculum()))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+
+        def post(path, body):
+            req = urllib.request.Request(
+                base + path, data=json.dumps(body).encode(), method="POST",
+                headers={"Content-Type": "application/json"})
+            try:
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    return resp.status
+            except urllib.error.HTTPError as exc:
+                return exc.code
+
+        try:
+            self.assertEqual(post("/api/learners", {"id": "l1"}), 201)
+            self.assertEqual(post("/api/events", {
+                "learner_id": "l1", "skill_id": "multiplication",
+                "correct": "false"}), 400)
+            self.assertEqual(post("/api/events", {
+                "learner_id": "ghost", "skill_id": "multiplication",
+                "correct": True}), 404)
+            self.assertEqual(post("/api/plan", {
+                "learner_id": "l1", "budget_minute": 6}), 400)
+            self.assertEqual(post("/api/allocate", {
+                "learner_ids": ["l1", "l1"], "total_minutes": 60}), 400)
+            self.assertEqual(store.events("l1"), [])
+            # SDK can now send the session fields.
+            client = RujooClient(base)
+            out = client.record_event(
+                "l1", "multiplication", True, attempt_count=2,
+                days_since_last_session=42.0, session_id="return-1")
+            self.assertIn("mastery", out)
+        finally:
+            server.shutdown()
+            store.close()
+            tmp.cleanup()
+
+    def test_cli_refusals_exit_3(self):
+        from rujoo.cli import main
+        tmp = tempfile.TemporaryDirectory()
+        db = os.path.join(tmp.name, "cli.db")
+        try:
+            self.assertEqual(main(["plan", "ghost", "--db", db]), 3)
+            self.assertEqual(
+                main(["plan", "ghost", "--minutes", "nan", "--db", db]), 3)
+            self.assertEqual(main(["benchmark", "--learners", "0"]), 3)
+        finally:
             tmp.cleanup()
 
 
