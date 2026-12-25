@@ -20,6 +20,8 @@ session should contain.
 
 ![Session-gap ageing before/after](docs/screenshots/05-session-gap.png)
 
+![Request-contract before/after](docs/screenshots/06-request-contract.png)
+
 ## The algorithm: RUJOO
 
 **RUJOO — Return-Uncertainty Joint Opportunity Optimizer**, an original
@@ -85,6 +87,21 @@ checksum-sealed pack files (`rujoo pack export/import`) by USB/SD.
   the first measures.
 - Load: 79 plans/s, 40-learner allocation in 0.40s, ~598 event POST/s
   on one laptop process.
+- 0.4.0 request-contract fix: every door (API/CLI/SDK/planner/curriculum
+  JSON) now validates instead of coercing — `correct: "false"` was
+  recorded as a correct answer, a typo'd `budget_minute: 6` planned at
+  the 24-minute default, a NaN budget bounded nothing (30-minute demo
+  plan), events for never-added learners and unknown skills succeeded
+  against phantom state, and duplicate allocate ids returned 30 of 60
+  device minutes. A 40-case invalid-input grid: legacy silently
+  accepted 36, crashed unnamed on 4, refused 0 by name; 0.4.0 refuses
+  40/40 by field name (HTTP 400/404, CLI exit 3). The preregistered
+  NaN-plan >72-minute bar did not trip (30 minutes — other caps bound
+  it) and is printed in `docs/request-contract.json`
+  (`scripts/request_contract_benchmark.py`); clean controls are
+  byte-identical to 0.3.0 and headline metrics are unchanged (not
+  re-run). The SDK can now send `attempt_count`,
+  `days_since_last_session` and `session_id`.
 - 0.3.0 session-gap fix: the return absence is applied once per session
   to all skills (`session_id`), not once per response to every other
   skill — a 42-day absence reported on 12 responses aged untouched

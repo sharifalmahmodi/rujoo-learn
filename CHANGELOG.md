@@ -3,6 +3,35 @@
 All notable changes follow semantic versioning. Dates are release dates;
 history is never backdated.
 
+## [0.4.0] - 2026-12-25
+### Fixed
+- Strict request contract at every door (`src/rujoo/request.py`, shared
+  by API/CLI/SDK/planner/curriculum JSON/store): no coercions
+  (`correct: "false"`/`1`, fractional or string counts, string/NaN/bool
+  budgets refused), no unknown/typo keys (`budget_minute: 6` no longer
+  plans at the 24-minute default), missing fields refused by name
+  instead of unnamed KeyError crashes, unknown learner_id refused
+  (HTTP 404; CLI exit 3) instead of phantom state with orphan
+  event/plan rows, unknown skill_id refused, duplicate allocate
+  learner_ids refused instead of collapsing in dicts (30 of 60 device
+  minutes returned before), negative hint_count refused (evidence > 1
+  inflated mastery 0.71 vs 0.4475), planner horizons/weights/eta/
+  max_new and curriculum minutes/difficulty/importance validated
+  finite and in range, duplicate curriculum skill ids refused instead
+  of last-wins overwrite. `/api/plan` and `/api/allocate` now get the
+  same token check as the other writes. SDK `record_event` gains
+  `attempt_count`, `days_since_last_session` and `session_id`.
+  Measured on a 40-case invalid-input grid (legacy 0.3.0 reproduced
+  in-script and labelled, verified against live probes): legacy
+  silently accepted 36, unnamed crashes 4, refused by name 0; fixed
+  refuses 40/40 by name. Preregistered NaN-budget bar (>72-minute plan)
+  did not trip — the NaN demo plan is 30 minutes, bounded by
+  max_new/prerequisite caps while the budget bound nothing — printed
+  in `docs/request-contract.json`
+  (`scripts/request_contract_benchmark.py`). Clean controls
+  byte-identical to 0.3.0; headline model/simulator metrics unchanged
+  and not re-run. Six regression tests added (35 total).
+
 ## [0.3.0] - 2026-12-24
 ### Fixed
 - Session-scoped absence ageing: `days_since_last_session` is now applied
