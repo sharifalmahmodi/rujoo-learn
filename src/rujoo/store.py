@@ -11,9 +11,12 @@ import hashlib
 import json
 import secrets
 import sqlite3
+import threading
 import time
+from collections import Counter
+from contextlib import contextmanager
 
-from .request import check_int, check_str
+from .request import check_int, check_number, check_str
 
 SCHEMA_VERSION = 2
 ROLES = ("teacher", "coordinator", "admin")
@@ -24,7 +27,32 @@ class Store:
         self.path = path
         self.conn = sqlite3.connect(path, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
+        self._lock = threading.RLock()
+        self._tx_depth = 0
         self._migrate()
+
+    def _commit(self):
+        if self._tx_depth == 0:
+            self.conn.commit()
+
+    @contextmanager
+    def transaction(self):
+        """Atomic multi-row write: inner _commit() calls are deferred;
+        any error rolls the whole unit back (0.5.0 pack import)."""
+        with self._lock:
+            if self._tx_depth:
+                yield
+                return
+            self._tx_depth = 1
+            try:
+                yield
+            except BaseException:
+                self.conn.rollback()
+                raise
+            else:
+                self.conn.commit()
+            finally:
+                self._tx_depth = 0
 
     def _migrate(self):
         cur = self.conn.cursor()
@@ -60,7 +88,7 @@ class Store:
         token = secrets.token_urlsafe(24)
         digest = hashlib.sha256(token.encode()).hexdigest()
         self.conn.execute("INSERT INTO tokens VALUES (?,?,?)", (digest, role, label))
-        self.conn.commit()
+        self._commit()
         self.audit(label or role, "token.create", role)
         return token
 
@@ -75,7 +103,7 @@ class Store:
     def audit(self, actor, action, detail=""):
         self.conn.execute("INSERT INTO audit (actor, action, detail, created_at) "
                           "VALUES (?,?,?,?)", (actor, action, detail, time.time()))
-        self.conn.commit()
+        self._commit()
 
     def audit_log(self, limit=100):
         rows = self.conn.execute(
@@ -100,7 +128,7 @@ class Store:
             "INSERT OR REPLACE INTO learners (id, name, class_name, created_at, state_json) "
             "VALUES (?,?,?,?,COALESCE((SELECT state_json FROM learners WHERE id=?),'{}'))",
             (learner_id, name, class_name, time.time(), learner_id))
-        self.conn.commit()
+        self._commit()
         self.audit("system", "learner.add", learner_id)
 
     def list_learners(self):
@@ -111,37 +139,61 @@ class Store:
     def save_state(self, learner_id, state_dict):
         self.conn.execute("UPDATE learners SET state_json=? WHERE id=?",
                           (json.dumps(state_dict), learner_id))
-        self.conn.commit()
+        self._commit()
 
     def load_state(self, learner_id):
         row = self.conn.execute("SELECT state_json FROM learners WHERE id=?",
                                 (learner_id,)).fetchone()
         return json.loads(row["state_json"] or "{}") if row else None
 
-    def record_event(self, learner_id, skill_id, correct, hint_count=0, attempt_count=1):
+    def record_event(self, learner_id, skill_id, correct, hint_count=0, attempt_count=1, created_at=None):
         check_str("learner_id", learner_id)
         check_str("skill_id", skill_id)
         check_int("hint_count", hint_count, 0)
         check_int("attempt_count", attempt_count, 1)
+        if created_at is not None:
+            created_at = check_number("created_at", created_at, 0)
         self.conn.execute(
             "INSERT INTO events (learner_id, skill_id, correct, hint_count, "
             "attempt_count, created_at) VALUES (?,?,?,?,?,?)",
             (learner_id, skill_id, 1 if correct else 0, hint_count,
-             attempt_count, time.time()))
-        self.conn.commit()
+             attempt_count, time.time() if created_at is None else created_at))
+        self._commit()
 
     def events(self, learner_id, limit=1000):
-        rows = self.conn.execute(
-            "SELECT skill_id, correct, hint_count, attempt_count, created_at "
-            "FROM events WHERE learner_id=? ORDER BY id LIMIT ?",
-            (learner_id, limit)).fetchall()
+        # limit=None means all rows; pack export uses it so a learner
+        # with >1000 events is not silently truncated (0.5.0).
+        sql = ("SELECT skill_id, correct, hint_count, attempt_count, created_at "
+               "FROM events WHERE learner_id=? ORDER BY id")
+        if limit is None:
+            rows = self.conn.execute(sql, (learner_id,)).fetchall()
+        else:
+            rows = self.conn.execute(sql + " LIMIT ?",
+                                     (learner_id, limit)).fetchall()
         return [dict(r) for r in rows]
+
+    def event_keys(self, learner_id):
+        """Count-aware identity multiset of stored events, for
+        idempotent pack re-import (identical repeated answers at the
+        same timestamp still count separately)."""
+        return Counter(
+            (e["skill_id"], e["correct"], e["hint_count"],
+             e["attempt_count"], e["created_at"])
+            for e in self.events(learner_id, limit=None))
+
+    def plan_exists(self, learner_id, plan_dict):
+        target = json.dumps(plan_dict, sort_keys=True, ensure_ascii=False)
+        rows = self.conn.execute(
+            "SELECT plan_json FROM plans WHERE learner_id=?",
+            (learner_id,)).fetchall()
+        return any(json.dumps(json.loads(r["plan_json"]), sort_keys=True,
+                              ensure_ascii=False) == target for r in rows)
 
     def save_plan(self, learner_id, plan_dict):
         self.conn.execute(
             "INSERT INTO plans (learner_id, plan_json, created_at) VALUES (?,?,?)",
             (learner_id, json.dumps(plan_dict), time.time()))
-        self.conn.commit()
+        self._commit()
 
     def latest_plan(self, learner_id):
         row = self.conn.execute(
