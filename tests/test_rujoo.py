@@ -210,6 +210,50 @@ class StorePackWorkerTests(unittest.TestCase):
             import_pack(other, pack)
         other.close()
 
+    def test_pack_export_complete_over_1000_events(self):
+        self.store.add_learner("l1", "ليلى", "أ")
+        for i in range(1005):
+            self.store.record_event("l1", "integers", i % 2 == 0)
+        pack = export_pack(self.store, self.curriculum)
+        self.assertEqual(len(pack["learners"][0]["events"]), 1005)
+        with self.assertRaises(RequestContractError):
+            export_pack(self.store, self.curriculum, ["ghost"])
+
+    def test_pack_reimport_idempotent_and_timestamps_kept(self):
+        self.store.add_learner("l1", "ليلى", "أ")
+        self.store.record_event("l1", "integers", True, created_at=1000.5)
+        self.store.record_event("l1", "integers", True, created_at=1000.5)
+        self.store.save_plan("l1", {"items": ["integers"], "minutes": 24})
+        pack = export_pack(self.store, self.curriculum)
+        other = Store(os.path.join(self.tmp.name, "other2.db"))
+        import_pack(other, pack)
+        import_pack(other, pack)  # USB retry must not duplicate
+        self.assertEqual(other.stats()["events"], 2)
+        self.assertEqual(other.stats()["plans"], 1)
+        self.assertEqual(other.events("l1")[0]["created_at"], 1000.5)
+        other.close()
+
+    def test_pack_invalid_second_learner_imports_nothing(self):
+        import hashlib
+        from rujoo.packs import _canonical
+        self.store.add_learner("l1", "ليلى", "أ")
+        self.store.record_event("l1", "integers", True)
+        pack = export_pack(self.store, self.curriculum)
+        pack["learners"].append({
+            "id": "l2", "name": "B", "class_name": "أ", "state": {},
+            "events": [{"skill_id": "integers", "correct": "yes",
+                        "hint_count": 0, "attempt_count": 1,
+                        "created_at": 5.0}],
+            "latest_plan": None})
+        pack.pop("checksum")
+        pack["checksum"] = hashlib.sha256(_canonical(pack)).hexdigest()
+        other = Store(os.path.join(self.tmp.name, "other3.db"))
+        with self.assertRaises(RequestContractError):
+            import_pack(other, pack)
+        self.assertEqual(other.list_learners(), [])
+        self.assertEqual(other.stats()["events"], 0)
+        other.close()
+
     def test_worker_replans(self):
         self.store.add_learner("l1", "ليلى", "أ")
         result = run_once(self.db)
