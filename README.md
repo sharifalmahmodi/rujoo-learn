@@ -22,6 +22,8 @@ session should contain.
 
 ![Request-contract before/after](docs/screenshots/06-request-contract.png)
 
+![Pack-integrity before/after](docs/screenshots/07-pack-integrity.png)
+
 ## The algorithm: RUJOO
 
 **RUJOO — Return-Uncertainty Joint Opportunity Optimizer**, an original
@@ -87,6 +89,19 @@ checksum-sealed pack files (`rujoo pack export/import`) by USB/SD.
   the first measures.
 - Load: 79 plans/s, 40-learner allocation in 0.40s, ~598 event POST/s
   on one laptop process.
+- 0.5.0 pack-integrity fix: offline packs are now complete, atomic and
+  idempotent. Before, export silently truncated a learner at 1,000
+  events (a 1,500-event learner exported 1,000), importing the same pack
+  twice — the normal USB retry — doubled events (2,000) and plans, an
+  invalid second learner left the first learner and 1,000 events
+  imported, and event timestamps were dropped. Now export carries all
+  events, the whole pack is validated by field name before any write
+  and imported in one transaction (invalid pack leaves 0 learners /
+  0 events), re-import skips already-present events (count-aware
+  identity including original `created_at`, now preserved) and an
+  identical latest plan. Measured legacy-live on 0.4.0 vs fixed in
+  `docs/pack-integrity.json` (`scripts/pack_integrity_benchmark.py`);
+  headline metrics unchanged, not re-run. 38 tests.
 - 0.4.0 request-contract fix: every door (API/CLI/SDK/planner/curriculum
   JSON) now validates instead of coercing — `correct: "false"` was
   recorded as a correct answer, a typo'd `budget_minute: 6` planned at
