@@ -1,0 +1,24 @@
+{
+  "scenario": "1,500-event learner export; same pack imported twice; pack with invalid 2nd learner (hint_count='many')",
+  "legacy_0_4_0_measured_live": {
+    "exported_events_for_1500": 1000,
+    "events_after_double_import": 2000,
+    "plans_after_double_import": 2,
+    "timestamp_preserved": false,
+    "partial_learners_left": [
+      "L1",
+      "L2"
+    ],
+    "partial_events_left": 1000
+  },
+  "fixed_0_5_0": {
+    "exported_events_for_1500": 1500,
+    "events_after_double_import": 1500,
+    "plans_after_double_import": 1,
+    "timestamp_preserved": true,
+    "partial_error": "RequestContractError: hint_count must be a whole number, got 'many'",
+    "partial_learners_left": [],
+    "partial_events_left": 0
+  },
+  "headline_metrics": "unchanged, not re-run"
+}

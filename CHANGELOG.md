@@ -3,6 +3,23 @@
 All notable changes follow semantic versioning. Dates are release dates;
 history is never backdated.
 
+## [0.5.0] - 2026-12-26
+### Fixed
+- Offline pack integrity: export carries all events (the store's
+  default 1,000-row page silently truncated a 1,500-event learner to
+  1,000); import validates the whole pack by field name before any
+  mutation and writes atomically in one transaction (an invalid second
+  learner previously left the first learner + 1,000 events imported);
+  re-importing the same pack is idempotent (events 2,000 -> 1,500 after
+  double import, plans 2 -> 1) via count-aware event identity including
+  the original `created_at`, which is now preserved instead of dropped;
+  unknown learner ids in export are refused by name instead of silently
+  producing an empty pack. Legacy measured live on unmodified 0.4.0;
+  `docs/pack-integrity.json` (`scripts/pack_integrity_benchmark.py`).
+  Events in hand-made packs without `created_at` cannot be deduplicated
+  and are imported as new (declared). Headline metrics unchanged, not
+  re-run. Three regression tests added (38 total).
+
 ## [0.4.0] - 2026-12-25
 ### Fixed
 - Strict request contract at every door (`src/rujoo/request.py`, shared

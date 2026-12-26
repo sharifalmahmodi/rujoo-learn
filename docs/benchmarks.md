@@ -134,3 +134,19 @@ allocation, valid event) are byte-identical to 0.3.0 by hash; headline
 mastery/simulator metrics are unchanged and were not re-run (no model
 or scoring change). Reproduce:
 `python scripts/request_contract_benchmark.py`.
+
+## Pack integrity (0.5.0)
+
+Offline packs are the USB/SD bridge between disconnected sites, so a
+silent truncation or a doubled import corrupts the learner record the
+planner reads. Scenario: a learner with 1,500 events, the same pack
+imported twice (USB retry), and a pack whose second learner has
+`hint_count: "many"`. Legacy measured live on unmodified 0.4.0: export
+carried 1,000 of 1,500 events, double import left 2,000 events and 2
+plans, timestamps were not preserved, and the invalid pack left both
+learners and 1,000 events imported. Fixed 0.5.0: 1,500 exported, 1,500
+events / 1 plan after double import, timestamps preserved, invalid pack
+refused by name leaving 0 learners / 0 events. Events without
+`created_at` (hand-made packs) cannot be deduplicated — declared.
+Headline mastery/simulator metrics unchanged, not re-run. Reproduce:
+`python scripts/pack_integrity_benchmark.py` (`docs/pack-integrity.json`).
