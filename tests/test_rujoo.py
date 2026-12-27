@@ -474,5 +474,25 @@ class SimulatorTests(unittest.TestCase):
                            curriculum["retained_mastery"])
 
 
+class GateTests(unittest.TestCase):
+    def test_gate_passes_identical_and_fails_curriculum(self):
+        from rujoo.gate import compare_scenarios
+        base = {"policy": "rujoo", "seed": 7, "learners": 12}
+        ok = compare_scenarios(base, dict(base))
+        self.assertTrue(ok["passed"])
+        bad = compare_scenarios(base, {**base, "policy": "curriculum"})
+        self.assertFalse(bad["passed"])
+        self.assertTrue(any("retained_mastery" in v
+                            for v in bad["violations"]))
+
+    def test_gate_refusals_by_name(self):
+        from rujoo.gate import GateRefusal, compare_scenarios
+        base = {"policy": "rujoo", "seed": 7, "learners": 12}
+        for cand in ({**base, "policy": "magic"}, {**base, "seed": 8},
+                     {**base, "learners": True}, {**base, "polciy": "x"}):
+            with self.assertRaises(GateRefusal):
+                compare_scenarios(base, cand)
+
+
 if __name__ == "__main__":
     unittest.main()
