@@ -1,5 +1,6 @@
 name: Rujoo learning-equity gate
-description: Fail CI when a candidate scheduling policy drops retained or worst-quartile mastery versus a baseline policy on the same simulated cohort.
+description: "Fail CI when a scheduling policy drops retained or worst-quartile mastery vs a baseline policy."
+author: "Sharif Ahmed Mohammed Musaed AL-MAHMODI"
 inputs:
   baseline:
     description: Baseline scenario JSON path
