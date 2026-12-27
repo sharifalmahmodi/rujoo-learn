@@ -1,0 +1,7 @@
+{
+ "policy": "curriculum",
+ "seed": 7,
+ "learners": 24,
+ "days": 180,
+ "budget_minutes": 24
+}
