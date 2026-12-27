@@ -1,0 +1,81 @@
+{
+ "legacy_0_5_0": {
+  "gate_subcommand": "invalid choice, exit 2",
+  "action_yml": "absent",
+  "benchmark_exit": "0 for every policy"
+ },
+ "passing": {
+  "passed": true,
+  "cli_exit": 0,
+  "baseline": {
+   "policy": "rujoo",
+   "seed": 7,
+   "learners": 24,
+   "days": 180,
+   "budget_minutes": 24.0,
+   "retained_mastery": 0.263,
+   "worst_quartile_retained": 0.151,
+   "mastered_skills": 8.29,
+   "wasted_item_share": 0.7061,
+   "items": 2096
+  },
+  "candidate": {
+   "policy": "rujoo",
+   "seed": 7,
+   "learners": 24,
+   "days": 180,
+   "budget_minutes": 24.0,
+   "retained_mastery": 0.263,
+   "worst_quartile_retained": 0.151,
+   "mastered_skills": 8.29,
+   "wasted_item_share": 0.7061,
+   "items": 2096
+  }
+ },
+ "regressed": {
+  "passed": false,
+  "cli_exit": 1,
+  "violations": [
+   "retained_mastery dropped 20.99% (0.263 -> 0.2078), limit 2.0%",
+   "mastered_skills dropped 40.65% (8.29 -> 4.92), limit 5.0%",
+   "worst_quartile_retained dropped 2.44pp (15.1% -> 12.7%), limit 2.0pp"
+  ],
+  "candidate": {
+   "policy": "curriculum",
+   "seed": 7,
+   "learners": 24,
+   "days": 180,
+   "budget_minutes": 24.0,
+   "retained_mastery": 0.2078,
+   "worst_quartile_retained": 0.1266,
+   "mastered_skills": 4.92,
+   "wasted_item_share": 0.6435,
+   "items": 2160
+  }
+ },
+ "refusals": [
+  {
+   "case": "unknown policy",
+   "refused": true,
+   "message": "candidate.policy 'magic' not in ('rujoo', 'rujoo-no-unlock', 'rujoo-no-diagnostic', 'rujoo-point-horizon', 'rujoo-no-frustration', 'curriculum', 'weakest', 'due', 'random')"
+  },
+  {
+   "case": "unknown key",
+   "refused": true,
+   "message": "candidate: unknown keys ['polciy']"
+  },
+  {
+   "case": "seed mismatch",
+   "refused": true,
+   "message": "baseline/candidate seed differ (7 vs 8); compare like with like"
+  },
+  {
+   "case": "learners bool",
+   "refused": true,
+   "message": "candidate.learners must be an int in [4, 500], got True"
+  }
+ ],
+ "broken_json_cli_exit": 3,
+ "broken_json_message": "error: candidate /tmp/tmp_7cwts_2.json: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
+ "residual": "Policy gate over the disclosed simulator, not classroom outcomes; thresholds are operator choice."
+}
