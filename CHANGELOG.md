@@ -3,6 +3,25 @@
 All notable changes follow semantic versioning. Dates are release dates;
 history is never backdated.
 
+## [0.6.0] - 2026-12-27
+### Added
+- CI learning-equity gate: `rujoo gate --baseline --candidate
+  [--max-retained-drop-pct 2] [--max-worst-quartile-drop-pp 2]
+  [--max-mastered-drop-pct 5] [--max-wasted-increase-pp 2]
+  [--format text|json]` runs baseline/candidate policies on the same
+  disclosed-simulator cohort (seed/learners/days/budget must match,
+  strict scenario parsing, refusal by name exit 3) and exits 1 naming
+  violations. Composite GitHub Action (`action.yml`, not Marketplace-
+  listed) plus `examples/ci-gate/` fixtures; CI runs the shipped action
+  on the passing fixture and asserts the curriculum-order regressed
+  fixture exits 1 (retained -20.99%, worst quartile -2.44pp, mastered
+  -40.65% on seed 7 / 24 learners). Legacy measured live on 0.5.0:
+  `rujoo gate` invalid choice exit 2, no action.yml, benchmark exit 0
+  for every policy. `docs/ci-gate.json`
+  (`scripts/ci_gate_benchmark.py`). Policy gate over the disclosed
+  simulator, not classroom outcomes. Headline metrics unchanged, not
+  re-run. Two regression tests added (40 total).
+
 ## [0.5.0] - 2026-12-26
 ### Fixed
 - Offline pack integrity: export carries all events (the store's

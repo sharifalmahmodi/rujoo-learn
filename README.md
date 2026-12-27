@@ -24,6 +24,8 @@ session should contain.
 
 ![Pack-integrity before/after](docs/screenshots/07-pack-integrity.png)
 
+![CI learning-equity gate](docs/screenshots/08-ci-gate.png)
+
 ## The algorithm: RUJOO
 
 **RUJOO — Return-Uncertainty Joint Opportunity Optimizer**, an original
@@ -72,7 +74,7 @@ checksum-sealed pack files (`rujoo pack export/import`) by USB/SD.
 | Worker | Nightly aging, replan, overdue-diagnostic sweep |
 | Offline packs | SHA-256-sealed export/import between disconnected sites |
 | Reports | Printable Arabic teacher sheet, class summary |
-| SDK + CLI | Python client; demo/plan/sheet/serve/worker/pack/token/benchmark |
+| SDK + CLI | Python client; demo/plan/sheet/serve/worker/pack/token/benchmark/gate |
 | Simulator | Disclosed policy benchmark with ablations (not production) |
 
 ## Evidence and limits
@@ -89,6 +91,23 @@ checksum-sealed pack files (`rujoo pack export/import`) by USB/SD.
   the first measures.
 - Load: 79 plans/s, 40-learner allocation in 0.40s, ~598 event POST/s
   on one laptop process.
+- 0.6.0 CI learning-equity gate: `rujoo gate --baseline --candidate`
+  runs both policies on the same disclosed-simulator cohort (seed/
+  learners/days/budget must match) and exits 1 naming violations when
+  retained mastery drops >2%, worst-quartile retained drops >2pp,
+  mastered skills drop >5%, or wasted-item share rises >2pp (all
+  thresholds configurable; refusal by name exits 3). Before, there was
+  no gate and no GitHub Action: swapping RUJOO for plain curriculum
+  order passed any pipeline silently. On the shipped fixture (seed 7,
+  24 simulated learners) curriculum order retained 0.2078 vs RUJOO
+  0.263 (-20.99%), worst quartile 12.7% vs 15.1% (-2.44pp), mastered
+  4.92 vs 8.29 (-40.65%) — gate FAIL exit 1; identical policy PASS
+  exit 0. Composite `action.yml` ships for CI (not yet listed on the
+  Marketplace); this repo's CI runs the shipped action on the passing
+  fixture and asserts the regressed fixture exits 1. Policy gate over
+  the disclosed simulator, not classroom outcomes. Measured in
+  `docs/ci-gate.json` (`scripts/ci_gate_benchmark.py`); headline
+  metrics unchanged, not re-run. 40 tests.
 - 0.5.0 pack-integrity fix: offline packs are now complete, atomic and
   idempotent. Before, export silently truncated a learner at 1,000
   events (a 1,500-event learner exported 1,000), importing the same pack
