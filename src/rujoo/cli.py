@@ -1,4 +1,4 @@
-"""Command line: demo, plan, sheet, serve, worker, pack, token, benchmark."""
+"""Command line: demo, plan, sheet, serve, worker, pack, token, benchmark, gate."""
 from __future__ import annotations
 
 import argparse
@@ -54,6 +54,15 @@ def main(argv=None):
     p_token.add_argument("--db", default="rujoo.db"); p_token.add_argument("--label", default="")
     p_bench = sub.add_parser("benchmark", help="run the disclosed simulator benchmark")
     p_bench.add_argument("--learners", type=int, default=40)
+    p_gate = sub.add_parser(
+        "gate", help="CI learning-equity gate: baseline vs candidate policy")
+    p_gate.add_argument("--baseline", required=True)
+    p_gate.add_argument("--candidate", required=True)
+    p_gate.add_argument("--max-retained-drop-pct", type=float, default=2.0)
+    p_gate.add_argument("--max-worst-quartile-drop-pp", type=float, default=2.0)
+    p_gate.add_argument("--max-mastered-drop-pct", type=float, default=5.0)
+    p_gate.add_argument("--max-wasted-increase-pp", type=float, default=2.0)
+    p_gate.add_argument("--format", choices=["text", "json"], default="text")
     args = parser.parse_args(argv)
     curriculum = default_curriculum()
     try:
@@ -115,6 +124,41 @@ def _dispatch(args, curriculum):
             store = Store(args.db)
             print(store.create_token(args.role, args.label))
             print("Store this token now; only its hash is kept.", file=sys.stderr)
+        elif args.command == "gate":
+            from .gate import GateRefusal, compare_scenarios
+            def _load(path, label):
+                try:
+                    with open(path, encoding="utf-8") as fh:
+                        return json.load(fh)
+                except (OSError, json.JSONDecodeError) as exc:
+                    raise GateRefusal(f"{label} {path}: {exc}") from exc
+            try:
+                result = compare_scenarios(
+                    _load(args.baseline, "baseline"),
+                    _load(args.candidate, "candidate"),
+                    max_retained_drop_pct=args.max_retained_drop_pct,
+                    max_worst_quartile_drop_pp=args.max_worst_quartile_drop_pp,
+                    max_mastered_drop_pct=args.max_mastered_drop_pct,
+                    max_wasted_increase_pp=args.max_wasted_increase_pp)
+            except GateRefusal as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 3
+            if args.format == "json":
+                print(json.dumps(result, ensure_ascii=False, indent=1))
+            else:
+                b, c = result["baseline"], result["candidate"]
+                print(f"baseline {b['policy']}: retained "
+                      f"{b['retained_mastery']} worst-quartile "
+                      f"{b['worst_quartile_retained']} mastered "
+                      f"{b['mastered_skills']} wasted {b['wasted_item_share']}")
+                print(f"candidate {c['policy']}: retained "
+                      f"{c['retained_mastery']} worst-quartile "
+                      f"{c['worst_quartile_retained']} mastered "
+                      f"{c['mastered_skills']} wasted {c['wasted_item_share']}")
+                for v in result["violations"]:
+                    print(f"FAIL: {v}")
+                print("PASS" if result["passed"] else "FAIL")
+            return 0 if result["passed"] else 1
         elif args.command == "benchmark":
             check_int("learners (--learners)", args.learners, 1)
             from .simulator import run_benchmark
