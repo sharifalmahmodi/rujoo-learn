@@ -3,6 +3,32 @@
 All notable changes follow semantic versioning. Dates are release dates;
 history is never backdated.
 
+## [0.7.0] - 2026-12-29
+### Fixed
+- Prerequisite closure in the local-swap improvement pass: a swap could
+  remove a foundation skill and keep its dependents, because trial-plan
+  value counted blocked skills at full value. Measured live on
+  unmodified 0.6.0 over a deterministic grid (150 returning-learner
+  states x budgets 12/24/36 = 450 plans): 25 closure violations in 22
+  plans (4.89%) — e.g. `area-perimeter` scheduled while its prerequisite
+  `angles` had mastery 0.0 and was not in the plan. A plan whose
+  prerequisite is neither solid (mastery >= 0.55) nor scheduled earlier
+  is now invalid (`_plan_value` returns -inf), so swaps that orphan
+  dependents are rejected, and final items are rescored in plan order
+  (reported value/predicted success now describe the returned plan; a
+  blocked item would be dropped with its dependents instead of reaching
+  a teacher). Fixed: 0 violations in 450 plans, allocate door 0,
+  budget/max_new violations 0, mean total plan value 4.2756 vs legacy
+  4.278 (99.94% retention — the small drop is honest: legacy counted
+  blocked skills at full value), same mean minutes 23.79.
+  `docs/prerequisite-closure.json`
+  (`scripts/prerequisite_closure_benchmark.py`). Declared change: plans
+  that previously contained orphaned skills now differ (foundation kept
+  or dependent dropped); closure is checked against the planner's own
+  0.55 threshold, which this fix does not validate pedagogically.
+  Headline model/simulator metrics unchanged, not re-run. Three
+  regression tests added (43 total).
+
 ## [0.6.0] - 2026-12-27
 ### Added
 - CI learning-equity gate: `rujoo gate --baseline --candidate

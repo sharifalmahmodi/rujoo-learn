@@ -26,6 +26,12 @@ session should contain.
 
 ![CI learning-equity gate](docs/screenshots/08-ci-gate.png)
 
+![Prerequisite-closure before/after](docs/screenshots/09-prerequisite-closure.png)
+
+*Screenshot 09 is a PIL rendering of the real
+`scripts/prerequisite_closure_benchmark.py` output (legacy 0.6.0 numbers
+measured live before the fix), like screenshots 04–08.*
+
 ## The algorithm: RUJOO
 
 **RUJOO — Return-Uncertainty Joint Opportunity Optimizer**, an original
@@ -91,6 +97,20 @@ checksum-sealed pack files (`rujoo pack export/import`) by USB/SD.
   the first measures.
 - Load: 79 plans/s, 40-learner allocation in 0.40s, ~598 event POST/s
   on one laptop process.
+- 0.7.0 prerequisite-closure fix: the local-swap improvement pass could
+  remove a foundation skill and keep its dependents, because trial-plan
+  value counted blocked skills at full value — a returning learner could
+  be handed `area-perimeter` while `angles` (mastery 0.0) was neither
+  solid nor in the plan. Measured live on unmodified 0.6.0 over 450
+  grid plans (150 learner states x 12/24/36-minute budgets): 25 closure
+  violations in 22 plans (4.89%). Now a closure-broken plan is invalid
+  (value -inf), orphaning swaps are rejected, and final items are
+  rescored in plan order: 0 violations, mean total plan value 4.2756 vs
+  legacy 4.278 (99.94% — legacy counted blocked skills at full value,
+  so the small drop is declared, not hidden), same mean minutes.
+  Measured in `docs/prerequisite-closure.json`
+  (`scripts/prerequisite_closure_benchmark.py`); headline metrics
+  unchanged, not re-run. 43 tests.
 - 0.6.0 CI learning-equity gate: `rujoo gate --baseline --candidate`
   runs both policies on the same disclosed-simulator cohort (seed/
   learners/days/budget must match) and exits 1 naming violations when
