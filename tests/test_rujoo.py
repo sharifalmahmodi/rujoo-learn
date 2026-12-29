@@ -466,6 +466,84 @@ class RequestContractTests(unittest.TestCase):
             tmp.cleanup()
 
 
+class PrerequisiteClosureTests(unittest.TestCase):
+    """0.7.0: the swap pass must not orphan dependents (25 violations
+    in 22 of 450 grid plans on 0.6.0; docs/prerequisite-closure.json)."""
+
+    def _learner(self, curriculum, seed):
+        import random
+        rng = random.Random(seed)
+        learner = LearnerState(f"learner-{seed}")
+        for sid in curriculum.skills:
+            if rng.random() < 0.6:
+                mastery = rng.uniform(0, 0.95)
+                learner.skills[sid] = SkillState(
+                    mastery=mastery, stability_days=rng.uniform(1, 60),
+                    attempts=rng.randint(1, 20),
+                    correct=int(10 * mastery),
+                    last_seen_days_ago=rng.uniform(0, 90),
+                    uncertainty=rng.uniform(0.1, 0.9))
+        return learner
+
+    def _assert_closure(self, curriculum, planner, learner, plan):
+        planned = set()
+        for item in plan.items:
+            for pre in curriculum.skills[item.skill_id].prerequisites:
+                pm = (learner.skills[pre].mastery
+                      if pre in learner.skills else 0.0)
+                if pre in planned:
+                    pm = max(pm, 0.65)
+                self.assertGreaterEqual(
+                    pm, planner.prereq_threshold,
+                    f"{item.skill_id} scheduled without solid/earlier {pre}")
+            planned.add(item.skill_id)
+
+    def test_seed4_plan_no_longer_orphans_area_perimeter(self):
+        # Legacy example: area-perimeter was planned while its
+        # prerequisite angles had mastery 0.0 and was not in the plan.
+        curriculum = default_curriculum()
+        planner = Rujoo(curriculum)
+        learner = self._learner(curriculum, 4)
+        plan = planner.plan(learner, budget_minutes=36.0)
+        self._assert_closure(curriculum, planner, learner, plan)
+        ids = [i.skill_id for i in plan.items]
+        if "area-perimeter" in ids:
+            self.assertIn("angles", ids[:ids.index("area-perimeter")])
+
+    def test_closure_holds_across_grid_and_allocation(self):
+        curriculum = default_curriculum()
+        planner = Rujoo(curriculum)
+        for seed in range(30):
+            learner = self._learner(curriculum, seed)
+            for budget in (12.0, 24.0, 36.0):
+                plan = planner.plan(learner, budget_minutes=budget)
+                self._assert_closure(curriculum, planner, learner, plan)
+                self.assertLessEqual(plan.total_minutes, budget)
+        learners = [self._learner(curriculum, s) for s in range(12)]
+        allocated = planner.allocate_class(learners, total_minutes=180.0)
+        for learner in learners:
+            self._assert_closure(curriculum, planner, learner,
+                                 allocated[learner.learner_id])
+
+    def test_blocked_plan_value_is_invalid_not_full_value(self):
+        curriculum = default_curriculum()
+        planner = Rujoo(curriculum)
+        learner = LearnerState("fresh")
+        blocked = [{"skill_id": "area-perimeter"}]
+        self.assertEqual(planner._plan_value(learner, blocked),
+                         float("-inf"))
+        valid = [{"skill_id": "whole-numbers"},
+                 {"skill_id": "angles"},
+                 {"skill_id": "multiplication"},
+                 {"skill_id": "area-perimeter"}]
+        # multiplication needs addition-subtraction solid/earlier too.
+        self.assertEqual(planner._plan_value(learner, valid),
+                         float("-inf"))
+        valid.insert(1, {"skill_id": "addition-subtraction"})
+        self.assertGreater(planner._plan_value(learner, valid),
+                           float("-inf"))
+
+
 class SimulatorTests(unittest.TestCase):
     def test_rujoo_beats_curriculum_in_simulator(self):
         rujoo = run_policy("rujoo", seed=7, learners=25)
