@@ -222,6 +222,22 @@ class Rujoo:
         # teacher), then by value density.
         order_index = {sid: i for i, sid in enumerate(self.curriculum.topological_order())}
         chosen.sort(key=lambda s: (order_index[s["skill_id"]], -s["value"]))
+        # Rescore in plan order (0.7.0): the dicts above were scored
+        # against whatever partial plan existed when each skill was
+        # picked or swapped in, so their value/p_success could describe
+        # a different plan than the one returned. Rescoring against the
+        # actual earlier items also enforces closure at the output door:
+        # a blocked item is dropped (and so are its dependents, which
+        # then score blocked too) instead of being handed to a teacher.
+        rescored, planned_ids = [], set()
+        for scored in chosen:
+            fresh = self.score_skill(learner, scored["skill_id"],
+                                     planned=planned_ids)
+            if fresh["blocked"]:
+                continue
+            rescored.append(fresh)
+            planned_ids.add(scored["skill_id"])
+        chosen = rescored
         items = []
         for scored in chosen:
             reason_ar, reason_en = self._reason(scored)
@@ -234,10 +250,24 @@ class Rujoo:
         return SessionPlan(learner.learner_id, items, budget_minutes)
 
     def _plan_value(self, learner, chosen):
+        """Total value in plan order; -inf if closure is broken.
+
+        Before 0.7.0 a blocked skill still counted at full value here,
+        so the swap pass could remove a foundation skill, keep its
+        dependents, and call the result an improvement (25 closure
+        violations in 22 of 450 grid plans; docs/prerequisite-
+        closure.json). A plan that schedules a skill whose prerequisite
+        is neither solid nor earlier in the plan is not a worse plan --
+        it is not a valid plan at all.
+        """
         planned, total = set(), 0.0
+        chosen_ids = {c["skill_id"] for c in chosen}
         for sid in self.curriculum.topological_order():
-            if sid in {c["skill_id"] for c in chosen}:
-                total += self.score_skill(learner, sid, planned=planned)["value"]
+            if sid in chosen_ids:
+                scored = self.score_skill(learner, sid, planned=planned)
+                if scored["blocked"]:
+                    return float("-inf")
+                total += scored["value"]
                 planned.add(sid)
         return total
 
