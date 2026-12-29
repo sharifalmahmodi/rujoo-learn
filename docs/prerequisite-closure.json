@@ -1,0 +1,72 @@
+{
+ "legacy_0_6_0": {
+  "grid": {
+   "seeds": 150,
+   "budgets": [
+    12.0,
+    24.0,
+    36.0
+   ],
+   "plans": 450
+  },
+  "items": 3568,
+  "closure_violations": 25,
+  "plans_with_violation": 22,
+  "plans_with_violation_pct": 4.89,
+  "allocate_closure_violations": 0,
+  "budget_violations": 0,
+  "max_new_violations": 0,
+  "nonempty_plans": 450,
+  "mean_total_value": 4.278,
+  "mean_total_minutes": 23.79,
+  "first_example": {
+   "seed": 4,
+   "budget_minutes": 36.0,
+   "plan": [
+    "whole-numbers",
+    "addition-subtraction",
+    "multiplication",
+    "division",
+    "ordering-decimals",
+    "fractions-intro",
+    "integers",
+    "integer-operations",
+    "ratio-proportion",
+    "equations-one-step",
+    "coordinate-plane",
+    "area-perimeter"
+   ],
+   "violations": [
+    {
+     "skill_id": "area-perimeter",
+     "prerequisite": "angles",
+     "prerequisite_mastery": 0.0
+    }
+   ]
+  }
+ },
+ "current": {
+  "grid": {
+   "seeds": 150,
+   "budgets": [
+    12.0,
+    24.0,
+    36.0
+   ],
+   "plans": 450
+  },
+  "items": 3568,
+  "closure_violations": 0,
+  "plans_with_violation": 0,
+  "plans_with_violation_pct": 0.0,
+  "allocate_closure_violations": 0,
+  "budget_violations": 0,
+  "max_new_violations": 0,
+  "nonempty_plans": 450,
+  "mean_total_value": 4.2756,
+  "mean_total_minutes": 23.79,
+  "first_example": null
+ },
+ "residual": "Closure is checked against the planner's own rule (solid = mastery >= 0.55, scheduled-earlier credit 0.65); it does not prove the threshold itself is pedagogically right.",
+ "mean_value_retention_pct": 99.94
+}

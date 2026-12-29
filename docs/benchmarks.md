@@ -150,3 +150,36 @@ refused by name leaving 0 learners / 0 events. Events without
 `created_at` (hand-made packs) cannot be deduplicated — declared.
 Headline mastery/simulator metrics unchanged, not re-run. Reproduce:
 `python scripts/pack_integrity_benchmark.py` (`docs/pack-integrity.json`).
+
+## Prerequisite closure (0.7.0)
+
+RUJOO promises prerequisite closure: a skill is only scheduled when its
+prerequisites are solid (mastery >= 0.55) or scheduled earlier in the same
+plan. The greedy pass honoured that; the local-swap improvement pass did
+not — trial-plan value counted blocked skills at full value, so a swap
+could remove a foundation skill, keep its dependents, and still register
+as an improvement. Deterministic grid (`scripts/prerequisite_closure_benchmark.py`,
+raw output `docs/prerequisite-closure.json`): 150 returning-learner states
+(seeded partial mastery over the 36-skill graph) x budgets 12/24/36 minutes
+= 450 plans, every item checked against the closure rule. Legacy measured
+live on unmodified 0.6.0 before the fix.
+
+| | Legacy 0.6.0 | Fixed 0.7.0 |
+|---|---:|---:|
+| Closure violations | 25 | **0** |
+| Plans with a violation | 22 / 450 (4.89%) | **0 / 450** |
+| Allocate-door violations | 0 | 0 |
+| Budget / max_new violations | 0 / 0 | 0 / 0 |
+| Mean total plan value | 4.278 | 4.2756 (99.94%) |
+| Mean plan minutes | 23.79 | 23.79 |
+
+Example legacy violation (seed 4, 36 minutes): `area-perimeter` scheduled
+while its prerequisite `angles` had mastery 0.0 and was not in the plan.
+The fix makes a closure-broken plan invalid (`_plan_value` returns -inf, so
+orphaning swaps are rejected) and rescores final items in plan order, so
+reported value/predicted success describe the returned plan. Declared
+loss: mean total value drops 0.06% because legacy counted blocked skills
+at full value; plans that contained orphaned skills now differ. Closure is
+checked against the planner's own 0.55 threshold — this fix enforces the
+rule, it does not validate the threshold pedagogically. Headline
+mastery/simulator metrics unchanged, not re-run.
