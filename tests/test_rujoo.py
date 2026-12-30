@@ -664,5 +664,157 @@ class DuplicateKeyTests(unittest.TestCase):
             tmp.cleanup()
 
 
+class ResourceEnvelopeTests(unittest.TestCase):
+    """0.9.0: magnitudes/counts/lengths capped by name before the
+    allocation they bound (docs/resource-envelope.json). Legacy
+    0.8.0 measured live: 20,000 horizon points made one plan take
+    11.918 s, 20,000-id duplicate checks took ~4.9 s, a 5 MB learner
+    name was stored verbatim, a reversed 5,000-skill chain crashed
+    with RecursionError."""
+
+    def test_planner_and_curriculum_caps_by_name(self):
+        curr = default_curriculum()
+        planner = Rujoo(curr)
+        for fn, needle in (
+                (lambda: Rujoo(curr, horizons=[(i + 1, 1.0)
+                                               for i in range(65)]),
+                 "horizons"),
+                (lambda: Rujoo(curr, horizons=[(1, 1e308), (7, 1e308)]),
+                 "horizon probability"),
+                (lambda: Rujoo(curr, unlock_weight=1001), "unlock_weight"),
+                (lambda: planner.plan(demo_learner(), 1441),
+                 "budget_minutes"),
+                (lambda: planner.allocate_class(
+                    [LearnerState(f"l{i}") for i in range(501)], 60),
+                 "learners"),
+                (lambda: planner.allocate_class([LearnerState("a")], 10081),
+                 "total_minutes"),
+                (lambda: load_curriculum(
+                    {"skills": [{"id": f"s{i}"} for i in range(2001)]}),
+                 "curriculum skills"),
+                (lambda: load_curriculum(
+                    {"skills": [{"id": "a", "minutes": 0.01}]}), "minutes")):
+            with self.assertRaises(RequestContractError) as ctx:
+                fn()
+            self.assertIn(needle, str(ctx.exception))
+            self.assertLess(len(str(ctx.exception)), 300)
+        # Boundaries accepted: 64 horizons, 1440 budget, reversed
+        # 2000-skill chain (RecursionError on 0.8.0 at 5000).
+        self.assertTrue(Rujoo(
+            curr, horizons=[(i + 1, 1.0) for i in range(64)])
+            .plan(demo_learner(), 1440).items)
+        chain = load_curriculum({"skills": [
+            {"id": f"s{i}", "prerequisites": [f"s{i-1}"] if i else []}
+            for i in reversed(range(2000))]})
+        self.assertEqual(chain.topological_order()[0], "s0")
+        # Session plan item cap: 64, declared.
+        wide = load_curriculum(
+            {"skills": [{"id": f"s{i}"} for i in range(100)]})
+        self.assertEqual(
+            len(Rujoo(wide).plan(LearnerState("x"), 1440,
+                                 max_new=100).items), 64)
+
+    def test_record_store_and_pack_caps(self):
+        learner = LearnerState("a")
+        with self.assertRaises(RequestContractError):
+            learner.record("whole-numbers", True, hint_count=10001)
+        with self.assertRaises(RequestContractError):
+            learner.record("whole-numbers", True,
+                           days_since_last_session=36501)
+        # Boundary counts/gap accepted.
+        learner.record("whole-numbers", True, hint_count=10000,
+                       attempt_count=10000, days_since_last_session=36500)
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            store = Store(os.path.join(tmp.name, "t.db"))
+            store.add_learner("l1", "x" * 256, "")
+            with self.assertRaises(RequestContractError):
+                store.add_learner("l2", "x" * 257, "")
+            for bad_limit in (-1, 100001):
+                with self.assertRaises(RequestContractError):
+                    store.events("l1", limit=bad_limit)
+            self.assertEqual(store.events("l1", limit=100000), [])
+            with self.assertRaises(RequestContractError):
+                store.save_state("l1", {"blob": "x" * 1_100_000})
+            store.close()
+        finally:
+            tmp.cleanup()
+        from rujoo.packs import _validate_pack
+        with self.assertRaises(RequestContractError):
+            _validate_pack({"pack_version": 1, "learners": [
+                {"id": f"l{i}", "events": []} for i in range(5001)]})
+        self.assertEqual(len(_validate_pack(
+            {"pack_version": 1, "learners": [
+                {"id": f"l{i}", "events": []} for i in range(5000)]})), 5000)
+
+    def test_http_body_cap_and_client_prechecks(self):
+        import urllib.error
+        from http.server import ThreadingHTTPServer
+        tmp = tempfile.TemporaryDirectory()
+        store = Store(os.path.join(tmp.name, "api.db"))
+        server = ThreadingHTTPServer(("127.0.0.1", 0),
+                                     make_handler(store,
+                                                  default_curriculum()))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+        req = urllib.request.Request(
+            base + "/api/learners",
+            data=json.dumps({"id": "big",
+                             "name": "x" * 1_100_000}).encode(),
+            method="POST", headers={"Content-Type": "application/json"})
+        try:
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(req, timeout=5)
+            self.assertEqual(ctx.exception.code, 400)
+            self.assertIn("Content-Length",
+                          ctx.exception.read().decode())
+            self.assertFalse(store.has_learner("big"))
+        finally:
+            server.shutdown(); store.close(); tmp.cleanup()
+        # Client refuses by name before sending anything.
+        client = RujooClient("http://127.0.0.1:9")
+        with self.assertRaises(RequestContractError):
+            client.allocate([f"l{i}" for i in range(501)], 60)
+        with self.assertRaises(RequestContractError):
+            client.plan("l1", 1441)
+        with self.assertRaises(RequestContractError):
+            client.record_event("l1", "division", True, hint_count=10001)
+
+    def test_simulator_worker_cli_caps_and_controls(self):
+        from rujoo.cli import main
+        from rujoo.simulator import run_benchmark
+        with self.assertRaises(RequestContractError):
+            run_policy("rujoo", 7, learners=2001)
+        with self.assertRaises(RequestContractError):
+            run_policy("rujoo", 7, learners=1, days=3651)
+        with self.assertRaises(RequestContractError):
+            run_benchmark(seeds=tuple(range(65)), learners=1)
+        self.assertEqual(main(["benchmark", "--learners", "501"]), 3)
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            db = os.path.join(tmp.name, "w.db")
+            store = Store(db)
+            store.conn.executemany(
+                "INSERT INTO learners (id, name, class_name, created_at, "
+                "state_json) VALUES (?, '', '', 0, '{}')",
+                [(f"l{i}",) for i in range(2001)])
+            store.conn.commit(); store.close()
+            with self.assertRaises(RequestContractError):
+                run_once(db, state_file=os.path.join(tmp.name, "w.json"))
+        finally:
+            tmp.cleanup()
+        # Control identity: demo plan hash captured on unmodified
+        # 0.8.0 (scripts/resource_envelope_benchmark.py B5).
+        import hashlib
+        blob = json.dumps(
+            Rujoo(default_curriculum()).plan(
+                demo_learner(), budget_minutes=24).to_dict(),
+            sort_keys=True, ensure_ascii=False)
+        self.assertEqual(
+            hashlib.sha256(blob.encode("utf-8")).hexdigest(),
+            "15fe275b6cd8d91c0368091fc62a9a898690896cf2fa04768545e24c23c0920a")
+
+
+
 if __name__ == "__main__":
     unittest.main()
