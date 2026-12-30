@@ -1,0 +1,116 @@
+{
+ "legacy_0_7_0": {
+  "server_silent_accepts": "4/4 (event correct false->true recorded correct=1 status 200; plan budget 6->240 status 200; learner id ghost-a->l2 created status 201; allocate total 0->60 planned 21.0 min status 200)",
+  "gate_silent_pass": "3/3 exit 0 (curriculum policy hidden behind duplicate rujoo; seed 8->7 and budget 12->24 mismatches hidden)",
+  "pack_silent_imports": "3/3 exit 0, 1 learner each (event correct 0->1; learners [] hidden real list; NaN total_attempts stored)",
+  "curriculum_silent": "2/2 loaded (minutes 30->0.5, difficulty 0.9->0.1; skill id a->b)",
+  "model_silent": "2/2 loaded (duplicate intercept -5->5 predicted 0.9855; NaN weight predicted NaN)",
+  "controls": "valid event 200, gate identical exit 0, honest pack exit 0 (1 learner, correct=1), curriculum minutes 3.0, shipped model predict 0.4965434949126534"
+ },
+ "current": {
+  "server": {
+   "event_dup_correct": {
+    "status": 400,
+    "body": "{\"error\": \"duplicate JSON key 'correct' (last value would silently win)\"}",
+    "events_recorded": 0,
+    "recorded_correct": null
+   },
+   "plan_dup_budget": {
+    "status": 400,
+    "body": "{\"error\": \"duplicate JSON key 'budget_minutes' (last value would silently win)\"}",
+    "total_minutes": null
+   },
+   "learner_dup_id": {
+    "status": 400,
+    "body": "{\"error\": \"duplicate JSON key 'id' (last value would silently win)\"}",
+    "l2_created": false,
+    "ghost_created": false
+   },
+   "allocate_dup_total": {
+    "status": 400,
+    "body": "{\"error\": \"duplicate JSON key 'total_minutes' (last value would silently win)\"}",
+    "total_minutes": null
+   },
+   "control_valid_event": {
+    "status": 200,
+    "body": "{\"mastery\": 0.448, \"predicted_next\": 0.861}"
+   }
+  },
+  "gate": {
+   "dup_policy": {
+    "exit": 3
+   },
+   "dup_seed": {
+    "exit": 3
+   },
+   "dup_budget": {
+    "exit": 3
+   },
+   "control_identical": {
+    "exit": 0
+   }
+  },
+  "pack": {
+   "dup_event_correct": {
+    "exit": 3,
+    "learners_imported": 0,
+    "events_imported": 0,
+    "recorded_correct": null,
+    "state_total_attempts": null
+   },
+   "dup_learners": {
+    "exit": 3,
+    "learners_imported": 0,
+    "events_imported": 0,
+    "recorded_correct": null,
+    "state_total_attempts": null
+   },
+   "nan_in_state": {
+    "exit": 3,
+    "learners_imported": 0,
+    "events_imported": 0,
+    "recorded_correct": null,
+    "state_total_attempts": null
+   },
+   "control_valid_pack": {
+    "exit": 0,
+    "learners_imported": 1,
+    "events_imported": 1,
+    "recorded_correct": 1,
+    "state_total_attempts": null
+   }
+  },
+  "curriculum_model": {
+   "curriculum_dup_minutes": {
+    "loaded": false,
+    "error": "duplicate JSON key 'minutes' (last value would silently win)"
+   },
+   "curriculum_dup_id": {
+    "loaded": false,
+    "error": "duplicate JSON key 'id' (last value would silently win)"
+   },
+   "model_dup_intercept": {
+    "loaded": false,
+    "error": "model artifact: duplicate JSON key 'intercept' (last value would silently win)"
+   },
+   "model_nan_weight": {
+    "loaded": false,
+    "error": "model artifact: non-finite JSON constant NaN is not accepted"
+   },
+   "control_curriculum": {
+    "minutes": 3.0
+   },
+   "control_predict": {
+    "predicted_next": 0.4965434949126534
+   }
+  }
+ },
+ "bars": {
+  "B1_server_dup_refused_400_zero_writes": true,
+  "B2_gate_dup_refused_exit_3": true,
+  "B3_pack_dup_nan_refused_exit_3_zero_imported": true,
+  "B4_curriculum_model_refused_by_name": true,
+  "B5_controls_unchanged": true
+ },
+ "residual": "Identical-value duplicates are refused too; dict-API callers bypass text parsing by construction; a missing/unparseable shipped model.json still falls back to the declared heuristic, but a duplicate-key/NaN artifact is refused by name."
+}

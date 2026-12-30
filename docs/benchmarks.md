@@ -183,3 +183,29 @@ at full value; plans that contained orphaned skills now differ. Closure is
 checked against the planner's own 0.55 threshold — this fix enforces the
 rule, it does not validate the threshold pedagogically. Headline
 mastery/simulator metrics unchanged, not re-run.
+
+## Duplicate JSON keys (0.8.0)
+
+The 0.4.0 request contract validates parsed bodies, but plain
+`json.loads` silently keeps the last value of a duplicated key, so the
+first value never reached validation. Deterministic door-by-door probe
+(`scripts/duplicate_key_benchmark.py`, raw output
+`docs/duplicate-key.json`, bars B1-B5 pre-registered); legacy measured
+live on unmodified 0.7.0 before the fix.
+
+| Door | Legacy 0.7.0 | Fixed 0.8.0 |
+|---|---|---|
+| HTTP events/plan/learners/allocate | 4/4 silent (correct false->true recorded, budget 6->240, id ghost-a->l2, total 0->60) | **4/4 HTTP 400 named, zero writes** |
+| Gate scenario files | 3/3 PASS exit 0 (curriculum policy, seed, budget hidden) | **3/3 exit 3 named** |
+| Pack import | 3/3 imported (correct 0->1, learners hidden, NaN state stored) | **3/3 exit 3, 0 imported** |
+| Curriculum JSON / model artifact | 2/2 + 2/2 loaded rewritten (minutes 30->0.5; intercept -5->5, NaN weight -> NaN prediction) | **4/4 refused by name** |
+| Controls | valid event 200, gate PASS, honest pack 1 learner, predict 0.4965434949126534 | identical |
+
+The fix is one strict parser (`loads_json_strict`: duplicate keys at
+any depth, NaN/Infinity constants refused by name) wired into every
+text door, plus a validating `load_model(path)`. Declared residuals:
+identical-value duplicates are refused too; dict-API callers bypass
+text parsing by construction; a missing/unparseable shipped
+`model.json` still falls back to the declared heuristic, while a
+duplicate-key/NaN artifact is refused by name. Headline
+mastery/simulator metrics unchanged, not re-run.
