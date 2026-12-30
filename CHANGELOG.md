@@ -3,6 +3,38 @@
 All notable changes follow semantic versioning. Dates are release dates;
 history is never backdated.
 
+## [0.8.0] - 2026-12-30
+### Fixed
+- Duplicate JSON keys (and NaN/Infinity constants) at every text door:
+  plain `json.loads` silently kept the last value of a duplicated key,
+  so the 0.4.0 request contract never saw the first one. Measured live
+  on unmodified 0.7.0 (`scripts/duplicate_key_benchmark.py`, bars
+  B1-B5 pre-registered): server 4/4 silent accepts — `correct: false`
+  rewritten to `true` and recorded correct=1 (HTTP 200), plan budget
+  6 rewritten to 240, learner id `ghost-a` rewritten to `l2` (201),
+  allocate total 0 rewritten to 60; gate 3/3 silent PASS (a
+  `curriculum` policy hidden behind a duplicate `rujoo`, seed and
+  budget mismatches hidden); pack import 3/3 silent (event correct
+  0->1, real learner list hidden behind `"learners": []`, bare NaN in
+  nested state stored — the checksum seals the parsed dict, so it
+  cannot catch this); curriculum 2/2 loaded rewritten (minutes 30->0.5,
+  difficulty 0.9->0.1, skill id a->b); model artifact 2/2 loaded
+  (duplicate intercept -5->5 predicted 0.986, NaN weight predicted
+  NaN). Fix: `loads_json_strict` (duplicate keys at any depth and
+  NaN/Infinity constants refused by name) at the HTTP body, gate
+  scenario files, pack import, curriculum JSON, SDK responses, and a
+  new validating `load_model(path)` (finite intercept/weights/means,
+  positive sds; `ModelContractError`). Refusals: HTTP 400 named, CLI
+  exit 3, zero writes/imports. Controls unchanged (valid event 200,
+  gate identical PASS exit 0, honest pack imports 1 learner
+  correct=1, shipped-model prediction 0.4965434949126534 identical).
+  `docs/duplicate-key.json`. Declared: identical-value duplicates are
+  refused too; dict-API callers bypass text parsing by construction; a
+  missing/unparseable shipped `model.json` still falls back to the
+  declared heuristic, but a duplicate-key/NaN artifact is refused by
+  name. Headline model/simulator metrics unchanged, not re-run. Four
+  regression tests added (47 total).
+
 ## [0.7.0] - 2026-12-29
 ### Fixed
 - Prerequisite closure in the local-swap improvement pass: a swap could

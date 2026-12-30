@@ -28,9 +28,11 @@ session should contain.
 
 ![Prerequisite-closure before/after](docs/screenshots/09-prerequisite-closure.png)
 
-*Screenshot 09 is a PIL rendering of the real
-`scripts/prerequisite_closure_benchmark.py` output (legacy 0.6.0 numbers
-measured live before the fix), like screenshots 04–08.*
+![Duplicate-key before/after](docs/screenshots/10-duplicate-key.png)
+
+*Screenshot 10 is a PIL rendering of the real
+`scripts/duplicate_key_benchmark.py` output (legacy 0.7.0 numbers
+measured live before the fix), like screenshots 04–09.*
 
 ## The algorithm: RUJOO
 
@@ -97,6 +99,22 @@ checksum-sealed pack files (`rujoo pack export/import`) by USB/SD.
   the first measures.
 - Load: 79 plans/s, 40-learner allocation in 0.40s, ~598 event POST/s
   on one laptop process.
+- 0.8.0 duplicate-key fix: plain `json.loads` silently kept the last
+  value of a duplicated key at every text door, so `{"correct": false,
+  "correct": true}` recorded a correct answer (HTTP 200), a gate
+  scenario could hide `"policy": "curriculum"` behind a duplicate
+  `"policy": "rujoo"` and PASS, a pack could hide its learner list
+  behind `"learners": []` (the checksum seals the parsed dict), a
+  curriculum skill's minutes could be rewritten 30->0.5, and a model
+  artifact with a duplicate intercept or NaN weight loaded and
+  predicted 0.986 / NaN. Measured live on unmodified 0.7.0: server
+  4/4, gate 3/3, pack 3/3, curriculum 2/2, model 2/2 silent. Now
+  `loads_json_strict` refuses duplicate keys at any depth and
+  NaN/Infinity constants by name (HTTP 400, CLI exit 3, zero writes),
+  and `load_model(path)` validates the artifact. Controls unchanged;
+  identical-value duplicates refused too (declared). Measured in
+  `docs/duplicate-key.json` (`scripts/duplicate_key_benchmark.py`);
+  headline metrics unchanged, not re-run. 47 tests.
 - 0.7.0 prerequisite-closure fix: the local-swap improvement pass could
   remove a foundation skill and keep its dependents, because trial-plan
   value counted blocked skills at full value — a returning learner could
