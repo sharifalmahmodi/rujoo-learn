@@ -30,9 +30,12 @@ session should contain.
 
 ![Duplicate-key before/after](docs/screenshots/10-duplicate-key.png)
 
-*Screenshot 10 is a PIL rendering of the real
-`scripts/duplicate_key_benchmark.py` output (legacy 0.7.0 numbers
-measured live before the fix), like screenshots 04–09.*
+![Resource-envelope before/after](docs/screenshots/11-resource-envelope.png)
+
+*Screenshots 10–11 are agent-drawn PIL renderings of the real
+benchmark-script output (legacy numbers measured live before each
+fix), like screenshots 04–09 — renderings of measured output, not
+tool screenshots.*
 
 ## The algorithm: RUJOO
 
@@ -99,6 +102,36 @@ checksum-sealed pack files (`rujoo pack export/import`) by USB/SD.
   the first measures.
 - Load: 79 plans/s, 40-learner allocation in 0.40s, ~598 event POST/s
   on one laptop process.
+- 0.9.0 resource envelope: magnitudes/counts/lengths were validated
+  for type/sign but unbounded, so small inputs amplified — measured
+  live on unmodified 0.8.0: 20,000 return-horizon points made one
+  24-minute plan take 11.918 s, 20,000-id duplicate checks (allocate
+  and pack) took ~4.9 s each before any refusal, a 5 MB learner name
+  was accepted over HTTP (201) and stored verbatim, a reversed
+  5,000-skill prerequisite chain crashed with `RecursionError`,
+  `hint_count=10**30` crashed unnamed in SQLite, `events(limit=-1)`
+  silently meant all rows, 5 simulated learners x 100,000 days
+  produced 201,432 items, and a 100,000-skill pack state (2.79 MB
+  serialised) was stored and reloaded per request. Now named caps
+  (`MAX_*` in `rujoo.request`: 64 horizon points, 1440-minute session
+  budget, 500 learners per allocation, 2000 curriculum skills,
+  64 items per session plan, 1 MB HTTP body, 128-char ids / 256-char
+  names, 5000 pack learners, 2000-learner worker sweep, simulator
+  2000 learners / 3650 days, and more) refuse by field name before
+  the allocation they bound — HTTP 400, CLI exit 3, SDK/client
+  pre-checks, worker named job failure with zero writes. Exact
+  memoisation (downstream weights, topo order, per-plan score cache)
+  and iterative graph walks keep boundaries fast: 500-learner
+  allocation 0.459 s, 2000-learner worker sweep 2.539 s. Controls
+  byte-identical to 0.8.0 (demo plan / allocation / simulator
+  hashes). Declared breaking: past-cap inputs now refuse; plans cap
+  at 64 items; skill minutes in [0.05, 480]. Residuals: combined
+  maxima still multiply (2000-skill wide curriculum + 1440 budget +
+  max_new 2000 plans in ~12 s), no HTTP rate limit, store totals
+  grow with data actually written. Measured in
+  `docs/resource-envelope.json`
+  (`scripts/resource_envelope_benchmark.py`, bars B1–B5);
+  headline metrics unchanged, not re-run. 51 tests.
 - 0.8.0 duplicate-key fix: plain `json.loads` silently kept the last
   value of a duplicated key at every text door, so `{"correct": false,
   "correct": true}` recorded a correct answer (HTTP 200), a gate

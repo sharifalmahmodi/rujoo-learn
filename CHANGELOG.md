@@ -3,6 +3,61 @@
 All notable changes follow semantic versioning. Dates are release dates;
 history is never backdated.
 
+## [0.9.0] - 2026-12-30
+### Fixed
+- Resource envelope: magnitudes, counts and lengths were validated
+  for type/sign (0.4.0) but not bounded, so small inputs amplified
+  into unbounded allocation/CPU or unnamed crashes. Measured live on
+  unmodified 0.8.0 (`scripts/resource_envelope_benchmark.py`, bars
+  B1-B5 pre-registered): 20,000 horizon points made one 24-minute
+  plan take 11.918 s (200,000 accepted at construction; horizon
+  probabilities 1e308+1e308 normalised to all-zero weights;
+  unlock_weight=1e308 gave plan value inf); allocate/pack duplicate
+  checks were O(n^2) (20,000 ids/learners ~4.9 s each); a reversed
+  5,000-skill prerequisite chain crashed `load_curriculum` with
+  RecursionError and a 2,000-prerequisite fan-in plan took 5.101 s;
+  a 5 MB learner name was accepted over HTTP (201), stored verbatim
+  and returned by list_learners (no body cap, unbounded string
+  fields); hint_count/attempt_count=10**30 crashed unnamed in
+  SQLite, events(limit=-1) silently meant all rows and
+  limit=10**30 crashed unnamed; simulator learners/days were
+  unbounded (5 x 100,000 days = 201,432 items, 2.787 s; CLI
+  benchmark multiplied learners by 27 runs); the worker replanned
+  every learner with no cap (500 learners 2.06 s); pack
+  state/latest_plan were stored verbatim at any size (100,000-skill
+  state, 2.79 MB serialised, reloaded per request); deeply nested
+  JSON crashed the strict parser with RecursionError and
+  check_number(10**400) with OverflowError. Rejected as
+  non-amplifying (measured): budget/total_minutes=1e12 alone
+  (0.024 s / 0.026 s, bounded by curriculum/per-learner cap),
+  max_new alone, downstream depth, BKT gap. Fix: named `MAX_*` caps
+  in `rujoo.request` refused by field name before the allocation
+  they bound at every door (SDK exceptions, HTTP 400, CLI exit 3,
+  client pre-checks, worker named job failure before any write),
+  bounded refusal messages (inputs are not echoed back), O(n)
+  duplicate checks, iterative acyclic/topo walks, and exact
+  memoisation (downstream weights, topological order/index, per-plan
+  score cache keyed by planned prerequisites) with identical
+  outputs. Boundaries accepted and measured: 64 horizons, 1440
+  budget, 500-learner allocation at 10080 minutes in 0.459 s,
+  2000-skill curricula, 2000-learner worker sweep in 2.539 s,
+  5000-learner / 100,000-event pack validation, simulator 2000
+  learners and 3650 days separately. Controls byte-identical to
+  0.8.0 (demo plan, 60-minute allocation, small simulator hashes).
+  Declared breaking changes: past-cap inputs that 0.8.0 accepted
+  now refuse by name; a session plan holds at most 64 items; skill
+  minutes must be in [0.05, 480]; pack export past 5000 learners /
+  100,000 events per learner refuses instead of building an
+  unimportable pack (export in batches by learner_ids); worker
+  sweeps past 2000 learners refuse before any write. Residuals:
+  combined maxima still multiply (2000-skill wide curriculum +
+  1440-minute budget + max_new=2000 plans in ~12 s returning the
+  64-item cap); no HTTP rate limit (per-request cost is bounded);
+  chunked transfer encoding is not read; store totals and
+  list_learners grow in proportion to data actually written.
+  `docs/resource-envelope.json`. Headline model/simulator metrics
+  unchanged, not re-run. Four regression tests added (51 total).
+
 ## [0.8.0] - 2026-12-30
 ### Fixed
 - Duplicate JSON keys (and NaN/Infinity constants) at every text door:
