@@ -37,3 +37,32 @@ lost USB packs, LAN snooping. Mitigations: hashed tokens, role checks on
 writes, localhost default, checksum-verified packs, audit trail.
 Residual risks, stated plainly: no encryption at rest (use disk
 encryption), no TLS built in, pack confidentiality is physical.
+
+## Resource envelope (0.9.0)
+Named caps (`MAX_*` in `src/rujoo/request.py`) bound every magnitude,
+count and length that could amplify a small input, refused by field
+name before the allocation they bound (HTTP 400, CLI exit 3, SDK/client
+pre-checks, worker named failure before any write):
+
+| Cap | Value | Cap | Value |
+|---|---|---|---|
+| HTTP body | 1 MB | Session budget | 1,440 min |
+| Allocation | 500 learners, 10,080 min | Session plan | 64 items |
+| Horizon points | 64 (days <= 3,650) | Curriculum | 2,000 skills, 64 prereqs/skill |
+| Ids / names | 128 / 256 chars | Hint/attempt per response | 10,000 |
+| Absence gap | 36,500 days | Learner state skills | 2,000 |
+| Pack | 5,000 learners, 100k events/learner, 500k total, 128 MB file | State/plan serialised | 1 MB each |
+| Worker sweep | 2,000 learners | Simulator | 2,000 learners, 3,650 days, 64 seeds |
+| CLI benchmark | 500 learners | Gate scenario file | 1 MB |
+| Model artifact | 16 MB, 10,000 entries/section | Explicit store limits | events 100k, audit 10k |
+
+Declared breaking changes: past-cap inputs refuse by name; plans cap
+at 64 items; skill minutes in [0.05, 480]; oversized pack export and
+worker sweeps refuse (batch by `learner_ids` / split the store)
+instead of truncating or partially running. Residuals: combined
+maxima still multiply (~12 s worst measured plan at combined caps);
+there is no HTTP rate limit, so a token holder can repeat bounded
+requests — put the LAN proxy's rate limit in front if that matters;
+chunked transfer encoding is not read; database totals grow in
+proportion to data actually written. Measured in
+`docs/resource-envelope.json`.

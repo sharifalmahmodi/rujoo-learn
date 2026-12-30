@@ -1,0 +1,369 @@
+{
+ "benchmark": "resource-envelope",
+ "version": "0.9.0",
+ "legacy_live_0_8_0": {
+  "measured_on": "unmodified 0.8.0, live, 2026-12-30",
+  "horizons_20000_plan_seconds": 11.918,
+  "horizons_200000_accepted_at_construction": true,
+  "horizon_probabilities_1e308_normalised_to_zero": true,
+  "unlock_weight_1e308_plan_value": "inf",
+  "reversed_chain_5000_curriculum": "RecursionError",
+  "fan_in_2000_prerequisites_plan_seconds": 5.101,
+  "allocate_duplicate_check_20000_ids_seconds": 4.838,
+  "pack_duplicate_check_20000_learners_seconds": 4.909,
+  "allocate_200_learners_seconds": 0.97,
+  "http_learner_name_5mb": "201, stored verbatim, returned by list",
+  "hint_count_10_pow_30_sqlite": "OverflowError (unnamed)",
+  "events_limit_minus_1": "all rows (SQLite LIMIT -1)",
+  "events_limit_10_pow_30": "OverflowError (unnamed)",
+  "simulator_5_learners_100000_days": "201432 items, 2.787 s",
+  "worker_500_learners_seconds": 2.06,
+  "pack_state_100000_skills_serialised_bytes": 2788902,
+  "nested_json_100k_brackets": "RecursionError (unnamed)",
+  "check_number_10_pow_400": "OverflowError (unnamed)",
+  "rejected_budget_1e12_plan_seconds": 0.024,
+  "rejected_total_1e12_allocate_seconds": 0.026
+ },
+ "refusal_grid": [
+  {
+   "case": "horizons 65 points",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 74,
+   "seconds": 0.0001
+  },
+  {
+   "case": "horizon days 3651",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 58,
+   "seconds": 0.0
+  },
+  {
+   "case": "horizon probability 1e308",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 70,
+   "seconds": 0.0
+  },
+  {
+   "case": "unlock_weight 1001",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 59,
+   "seconds": 0.0
+  },
+  {
+   "case": "budget_minutes 1441",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 60,
+   "seconds": 0.0
+  },
+  {
+   "case": "max_new 2001",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 53,
+   "seconds": 0.0
+  },
+  {
+   "case": "allocate 501 learners",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 79,
+   "seconds": 0.0004
+  },
+  {
+   "case": "allocate total 10081",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 61,
+   "seconds": 0.0
+  },
+  {
+   "case": "curriculum 2001 skills",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 72,
+   "seconds": 0.0005
+  },
+  {
+   "case": "curriculum 65 prerequisites",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 68,
+   "seconds": 0.0003
+  },
+  {
+   "case": "skill minutes 0.01",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 35,
+   "seconds": 0.0
+  },
+  {
+   "case": "skill name 257 chars",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 64,
+   "seconds": 0.0
+  },
+  {
+   "case": "record hint_count 10001",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 58,
+   "seconds": 0.0
+  },
+  {
+   "case": "record gap 36501 days",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 71,
+   "seconds": 0.0
+  },
+  {
+   "case": "record new skill past 2000",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 82,
+   "seconds": 0.0
+  },
+  {
+   "case": "store events limit -1",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 26,
+   "seconds": 0.0
+  },
+  {
+   "case": "store events limit 100001",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 55,
+   "seconds": 0.0
+  },
+  {
+   "case": "store audit limit -1",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 26,
+   "seconds": 0.0
+  },
+  {
+   "case": "store learner name 257 chars",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 59,
+   "seconds": 0.0
+  },
+  {
+   "case": "pack 5001 learners",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 68,
+   "seconds": 0.002
+  },
+  {
+   "case": "pack state 3000 skills",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 84,
+   "seconds": 0.0016
+  },
+  {
+   "case": "pack export unknown batch over cap",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 66,
+   "seconds": 0.0006
+  },
+  {
+   "case": "simulator learners 2001",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 54,
+   "seconds": 0.0
+  },
+  {
+   "case": "simulator days 3651",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 50,
+   "seconds": 0.0
+  },
+  {
+   "case": "simulator seeds 65",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 66,
+   "seconds": 0.0
+  },
+  {
+   "case": "nested JSON 100k brackets",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 41,
+   "seconds": 0.0017
+  },
+  {
+   "case": "model file over 16 MB",
+   "refused": true,
+   "error_type": "ModelContractError",
+   "message_chars": 58,
+   "seconds": 0.0
+  },
+  {
+   "case": "client allocate 501 ids pre-check",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 74,
+   "seconds": 0.0001
+  },
+  {
+   "case": "client plan budget 1441 pre-check",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 60,
+   "seconds": 0.0
+  },
+  {
+   "case": "client record hint pre-check",
+   "refused": true,
+   "error_type": "RequestContractError",
+   "message_chars": 58,
+   "seconds": 0.0
+  },
+  {
+   "case": "cli benchmark learners 501",
+   "refused": true,
+   "exit_code": 3,
+   "message_chars": 0,
+   "seconds": 0.0024
+  },
+  {
+   "case": "cli pack import sparse 128 MB",
+   "refused": true,
+   "exit_code": 3,
+   "message_chars": 0,
+   "seconds": 0.0039
+  },
+  {
+   "case": "cli gate sparse scenario",
+   "refused": true,
+   "exit_code": 3,
+   "message_chars": 0,
+   "seconds": 0.002
+  },
+  {
+   "case": "cli plan minutes 1441",
+   "refused": true,
+   "exit_code": 3,
+   "message_chars": 0,
+   "seconds": 0.0022
+  },
+  {
+   "case": "worker 2001 learners",
+   "refused": true,
+   "message_chars": 125,
+   "seconds": 0.0005
+  }
+ ],
+ "http_grid": [
+  {
+   "case": "http body over 1 MB",
+   "status": 400,
+   "named": true,
+   "message_chars": 91,
+   "seconds": 0.0297,
+   "zero_writes": true
+  },
+  {
+   "case": "http allocate 501 ids",
+   "status": 400,
+   "named": true,
+   "message_chars": 77,
+   "seconds": 0.0016
+  },
+  {
+   "case": "http plan budget 1441",
+   "status": 400,
+   "named": true,
+   "message_chars": 73,
+   "seconds": 0.0011
+  },
+  {
+   "case": "http event hint_count 10001",
+   "status": 400,
+   "named": true,
+   "message_chars": 71,
+   "seconds": 0.0009,
+   "zero_writes": true
+  }
+ ],
+ "boundaries": {
+  "horizons_64_plan_items": {
+   "value": 8,
+   "seconds": 0.006
+  },
+  "budget_1440_plan_minutes": {
+   "value": 30.0,
+   "seconds": 0.003
+  },
+  "allocate_500_learners_total_10080": {
+   "value": 500,
+   "seconds": 0.459
+  },
+  "curriculum_2000_reversed_chain_plan_items": {
+   "value": 3,
+   "seconds": 0.047
+  },
+  "curriculum_2000_wide_plan_items": {
+   "value": 3,
+   "seconds": 0.077
+  },
+  "plan_item_cap_64": {
+   "value": 64,
+   "seconds": 0.852
+  },
+  "pack_validate_5000_learners": {
+   "value": 5000,
+   "seconds": 0.021
+  },
+  "pack_validate_100000_events": {
+   "value": 100000,
+   "seconds": 0.222
+  },
+  "worker_2000_learners_replanned": {
+   "value": 2000,
+   "seconds": 2.539
+  },
+  "simulator_2000_learners_7_days_items": {
+   "value": 11080,
+   "seconds": 0.571
+  },
+  "simulator_1_learner_3650_days_items": {
+   "value": 1435,
+   "seconds": 0.017
+  },
+  "record_hint_10000_gap_36500": {
+   "value": 0.29,
+   "seconds": 0.0
+  }
+ },
+ "control_hashes": {
+  "demo_plan": "15fe275b6cd8d91c0368091fc62a9a898690896cf2fa04768545e24c23c0920a",
+  "allocate60": "c160251e7c9e626c506b3afecdc8731387c9452900845de6ceadd429ea64a386",
+  "simulator_small": "3dd94626f80dba8649b3a19a4a0dee3b01bfa19f648b448c1fdc62553076155d"
+ },
+ "bars": {
+  "B1_gap_materialises": true,
+  "B2_refusals_by_name": true,
+  "B3_bounded_messages": true,
+  "B4_boundaries_accepted": true,
+  "B5_controls_identical": true
+ },
+ "passed": true,
+ "headline_metrics_rerun": false
+}

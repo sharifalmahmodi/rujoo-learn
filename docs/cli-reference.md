@@ -9,7 +9,7 @@ rujoo serve [--host 127.0.0.1] [--port 8765] [--db rujoo.db]
 rujoo worker --once [--db rujoo.db]  # nightly replan + overdue sweep
 rujoo pack export|import <file> [--db rujoo.db]
 rujoo token teacher|coordinator|admin [--label NAME]
-rujoo benchmark [--learners 40]     # disclosed simulator
+rujoo benchmark [--learners 40]     # disclosed simulator (<= 500)
 ```
 
 ## HTTP API (JSON; `Authorization: Bearer <token>` once tokens exist)
@@ -47,3 +47,15 @@ duplicates. Legal edges stay legal: `budget_minutes: 0` and
 `days_since_last_session: 0` are ordinary values. All POST writes
 (including plan/allocate) require a teacher-role token once tokens
 exist. Measured before/after: `docs/request-contract.json`.
+
+## Resource envelope (0.9.0)
+
+Every magnitude/count/length is capped by a named `MAX_*` constant
+(`src/rujoo/request.py`) and refused by field name before the work it
+bounds: HTTP 400, CLI exit 3, SDK/client pre-checks raise
+`RequestContractError`, and the worker refuses a sweep past 2,000
+learners before any write. Headlines: 1 MB HTTP body, 1,440-minute
+session budget, 500 learners / 10,080 minutes per allocation, 64
+items per plan, 128-char ids, 256-char names, 5,000 pack learners.
+Full table and residuals: `docs/operations-and-safety.md`; measured
+before/after: `docs/resource-envelope.json`.

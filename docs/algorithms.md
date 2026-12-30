@@ -72,6 +72,11 @@ then a local-swap pass that only accepts strictly better plans.
 
 **Complexity.** Scoring is O(S*|H|) for S skills; greedy rescans are
 O(P*S*|H|) for plan size P; swap pass O(S*P) plan evaluations. Memory O(S).
+Since 0.9.0 the resource envelope caps S <= 2,000, |H| <= 64 and
+P <= 64 items, and exact memoisation (downstream weights, topological
+order/index, per-plan score cache keyed by planned prerequisites)
+keeps boundary workloads measured-fast without changing outputs
+(`docs/resource-envelope.json`).
 On the bundled 36-skill graph a plan takes well under a second; the class
 allocator reuses it per learner with equity weights (furthest-behind first).
 

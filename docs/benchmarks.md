@@ -209,3 +209,31 @@ text parsing by construction; a missing/unparseable shipped
 `model.json` still falls back to the declared heuristic, while a
 duplicate-key/NaN artifact is refused by name. Headline
 mastery/simulator metrics unchanged, not re-run.
+
+## Resource envelope (0.9.0)
+
+Magnitudes/counts/lengths were type/sign-validated (0.4.0) but
+unbounded. Deterministic probe (`scripts/resource_envelope_benchmark.py`,
+raw output `docs/resource-envelope.json`, bars B1–B5 pre-registered);
+legacy measured live on unmodified 0.8.0 before the fix.
+
+| Surface | Legacy 0.8.0 | Fixed 0.9.0 |
+|---|---|---|
+| Horizon points | 20,000 -> one plan 11.918 s; 200,000 accepted | cap 64, refused by name; 64-point plan 0.006 s |
+| Duplicate checks (allocate/pack) | O(n^2), 20,000 ids ~4.9 s | O(n); count cap first (500 / 5000) |
+| Curriculum graph | reversed 5,000-chain RecursionError; fan-in 2,000 plan 5.101 s | iterative walks; 2,000 skills, 64 prereqs/skill; chain plan 0.045 s |
+| HTTP body / strings | 5 MB name 201, stored verbatim | 1 MB body cap (400 named, zero writes); ids 128 / names 256 chars |
+| Counts | hint 10**30 OverflowError; limit=-1 = all rows | hint/attempt <= 10,000; explicit limits bounded, refused by name |
+| Simulator / worker | 5 x 100,000 days = 201,432 items; worker unbounded | 2,000 learners / 3,650 days; worker 2,000-learner sweep 2.539 s, past cap named failure, zero writes |
+| Pack state/plan | 100,000-skill state stored, reloaded per request | state/plan <= 1 MB serialised, <= 2,000 skill entries |
+| Controls | demo plan / allocation / simulator hashes on 0.8.0 | byte-identical |
+
+Rejected candidates (measured input-proportional or already bounded):
+budget/total_minutes = 1e12 alone (0.024 s / 0.026 s — bounded by
+curriculum and per-learner cap; capped anyway as session semantics),
+max_new alone, downstream-weight depth, BKT gap. Declared residuals:
+combined maxima multiply (2,000-skill wide curriculum + 1,440-minute
+budget + max_new=2,000 plans in ~12 s, returning the 64-item cap);
+no HTTP rate limit; chunked encoding unread; store totals grow with
+data actually written. Headline mastery/simulator metrics unchanged,
+not re-run.
