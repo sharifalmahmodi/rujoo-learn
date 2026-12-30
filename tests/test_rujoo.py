@@ -572,5 +572,97 @@ class GateTests(unittest.TestCase):
                 compare_scenarios(base, cand)
 
 
+class DuplicateKeyTests(unittest.TestCase):
+    """0.8.0: duplicate JSON keys / NaN constants refused at every
+    text door (silently last-wins on 0.7.0; docs/duplicate-key.json)."""
+
+    def test_strict_parser_names_key_and_constant(self):
+        from rujoo.request import loads_json_strict
+        for text, needle in (
+                ('{"correct": false, "correct": true}', "correct"),
+                ('{"a": {"b": 1, "b": 2}}', "b"),
+                ('{"x": NaN}', "NaN"),
+                ('{"x": Infinity}', "Infinity")):
+            with self.assertRaises(RequestContractError) as ctx:
+                loads_json_strict(text)
+            self.assertIn(needle, str(ctx.exception))
+        self.assertEqual(loads_json_strict('{"x": 1}'), {"x": 1})
+
+    def test_api_duplicate_correct_refused_zero_writes(self):
+        import urllib.error
+        from http.server import ThreadingHTTPServer
+        tmp = tempfile.TemporaryDirectory()
+        store = Store(os.path.join(tmp.name, "api.db"))
+        store.add_learner("l1", "", "")
+        server = ThreadingHTTPServer(("127.0.0.1", 0),
+                                     make_handler(store,
+                                                  default_curriculum()))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+        req = urllib.request.Request(
+            base + "/api/events",
+            data=b'{"learner_id": "l1", "skill_id": "division",'
+                 b' "correct": false, "correct": true}',
+            method="POST", headers={"Content-Type": "application/json"})
+        try:
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(req, timeout=5)
+            self.assertEqual(ctx.exception.code, 400)
+            self.assertIn("duplicate", ctx.exception.read().decode())
+            self.assertEqual(store.events("l1"), [])
+        finally:
+            server.shutdown()
+            store.close()
+            tmp.cleanup()
+
+    def test_gate_and_pack_duplicate_files_exit_3(self):
+        from rujoo.cli import main
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            base = os.path.join(tmp.name, "base.json")
+            cand = os.path.join(tmp.name, "cand.json")
+            open(base, "w").write(
+                '{"policy": "curriculum", "policy": "rujoo",'
+                ' "seed": 7, "learners": 12}')
+            open(cand, "w").write(
+                '{"policy": "rujoo", "seed": 7, "learners": 12}')
+            self.assertEqual(
+                main(["gate", "--baseline", base, "--candidate", cand]), 3)
+            pack = os.path.join(tmp.name, "pack.json")
+            open(pack, "w").write(
+                '{"pack_version": 1, "learners": [], "learners": [],'
+                ' "checksum": "x"}')
+            self.assertEqual(
+                main(["pack", "import", pack, "--db",
+                      os.path.join(tmp.name, "p.db")]), 3)
+        finally:
+            tmp.cleanup()
+
+    def test_curriculum_and_model_duplicates_refused(self):
+        from rujoo.mastery import ModelContractError, load_model
+        with self.assertRaises(RequestContractError):
+            load_curriculum(
+                '{"skills": [{"id": "a", "minutes": 30, "minutes": 0.5}]}')
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            shipped = open(os.path.join(
+                os.path.dirname(__file__), "..", "src", "rujoo",
+                "model.json")).read()
+            dup = os.path.join(tmp.name, "dup.json")
+            open(dup, "w").write(shipped.replace(
+                '"intercept":', '"intercept": -5.0, "intercept":', 1))
+            with self.assertRaises(ModelContractError):
+                load_model(dup)
+            nan = os.path.join(tmp.name, "nan.json")
+            open(nan, "w").write('{"intercept": NaN, "weights": {},'
+                                 ' "means": {}, "sds": {}}')
+            with self.assertRaises(ModelContractError):
+                load_model(nan)
+            # The shipped artifact still loads and predicts in (0, 1).
+            self.assertIn("intercept", load_model())
+        finally:
+            tmp.cleanup()
+
+
 if __name__ == "__main__":
     unittest.main()
