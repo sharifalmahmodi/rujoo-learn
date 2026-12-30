@@ -10,8 +10,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from .request import (RequestContractError, check_number, check_str,
-                      loads_json_strict)
+from .request import (MAX_CURRICULUM_TEXT_CHARS, MAX_ID_CHARS,
+                      MAX_NAME_CHARS, MAX_PREREQUISITES_PER_SKILL,
+                      MAX_SKILL_IMPORTANCE, MAX_SKILL_MINUTES, MAX_SKILLS,
+                      MIN_SKILL_MINUTES, RequestContractError, check_count,
+                      check_number, check_str, loads_json_strict,
+                      short_repr)
 
 
 @dataclass(frozen=True)
@@ -35,18 +39,29 @@ class Curriculum:
         # JSON produced plans honouring nothing.
         if type(self.skills) is not dict or not self.skills:
             raise RequestContractError("curriculum needs at least one skill")
+        # Resource envelope (0.9.0): plan cost grows superlinearly in
+        # skill count (greedy rescan + swap pass), so size is refused
+        # by name before validation/planning work begins.
+        check_count("curriculum skills", len(self.skills), MAX_SKILLS)
         for key, skill in self.skills.items():
-            check_str("skill id", skill.id)
+            check_str("skill id", skill.id, max_length=MAX_ID_CHARS)
             if key != skill.id:
                 raise RequestContractError(
-                    f"skill key {key!r} does not match skill id {skill.id!r}")
-            check_str(f"{skill.id} name_ar", skill.name_ar, allow_empty=True)
-            check_str(f"{skill.id} name_en", skill.name_en, allow_empty=True)
+                    f"skill key {short_repr(key)} does not match skill id "
+                    f"{short_repr(skill.id)}")
+            check_str(f"{skill.id} name_ar", skill.name_ar, allow_empty=True,
+                      max_length=MAX_NAME_CHARS)
+            check_str(f"{skill.id} name_en", skill.name_en, allow_empty=True,
+                      max_length=MAX_NAME_CHARS)
             if type(skill.prerequisites) not in (tuple, list):
                 raise RequestContractError(
                     f"{skill.id}: prerequisites must be a list of skill ids, "
-                    f"got {skill.prerequisites!r}")
-            prereqs = tuple(check_str(f"{skill.id} prerequisite", pre)
+                    f"got {short_repr(skill.prerequisites)}")
+            check_count(f"{skill.id} prerequisites",
+                        len(skill.prerequisites),
+                        MAX_PREREQUISITES_PER_SKILL)
+            prereqs = tuple(check_str(f"{skill.id} prerequisite", pre,
+                                      max_length=MAX_ID_CHARS)
                             for pre in skill.prerequisites)
             if len(set(prereqs)) != len(prereqs):
                 raise RequestContractError(
@@ -55,38 +70,59 @@ class Curriculum:
             for pre in prereqs:
                 if pre not in self.skills:
                     raise ValueError(f"{skill.id}: unknown prerequisite {pre}")
-            check_number(f"{skill.id} minutes", skill.minutes, 0,
-                         exclusive_minimum=True)
+            check_number(f"{skill.id} minutes", skill.minutes,
+                         MIN_SKILL_MINUTES, MAX_SKILL_MINUTES)
             check_number(f"{skill.id} difficulty", skill.difficulty, 0, 1)
-            check_number(f"{skill.id} importance", skill.importance, 0)
+            check_number(f"{skill.id} importance", skill.importance, 0,
+                         MAX_SKILL_IMPORTANCE)
         self._check_acyclic()
         self._dependents = {sid: [] for sid in self.skills}
         for skill in self.skills.values():
             for pre in skill.prerequisites:
                 self._dependents[pre].append(skill.id)
+        # 0.9.0: downstream weights / topo order are pure functions of
+        # the graph snapshot above; caching them (identical values)
+        # stops every score_skill call re-walking the graph.
+        self._downstream_cache = {}
+        self._topo_cache = None
+        self._order_index_cache = None
 
     def _check_acyclic(self):
+        # Iterative DFS (0.9.0): a reversed 5,000-skill chain recursed
+        # past the interpreter limit and crashed unnamed before; the
+        # explicit stack keeps the same visit order at any depth the
+        # MAX_SKILLS envelope allows.
         visiting, done = set(), set()
-
-        def visit(sid):
-            if sid in done:
-                return
-            if sid in visiting:
-                raise ValueError(f"prerequisite cycle at {sid}")
-            visiting.add(sid)
-            for pre in self.skills[sid].prerequisites:
-                visit(pre)
-            visiting.discard(sid)
-            done.add(sid)
-
-        for sid in self.skills:
-            visit(sid)
+        for root in self.skills:
+            if root in done:
+                continue
+            stack = [(root, iter(self.skills[root].prerequisites))]
+            visiting.add(root)
+            while stack:
+                sid, prereqs = stack[-1]
+                advanced = False
+                for pre in prereqs:
+                    if pre in done:
+                        continue
+                    if pre in visiting:
+                        raise ValueError(f"prerequisite cycle at {pre}")
+                    visiting.add(pre)
+                    stack.append(
+                        (pre, iter(self.skills[pre].prerequisites)))
+                    advanced = True
+                    break
+                if not advanced:
+                    stack.pop()
+                    visiting.discard(sid)
+                    done.add(sid)
 
     def dependents(self, skill_id):
         return list(self._dependents.get(skill_id, []))
 
     def downstream_weight(self, skill_id, depth=3):
         """Importance of everything this skill unlocks, discounted by depth."""
+        if depth == 3 and skill_id in self._downstream_cache:
+            return self._downstream_cache[skill_id]
         total, frontier, seen = 0.0, [(skill_id, 0)], set()
         while frontier:
             sid, d = frontier.pop()
@@ -97,22 +133,44 @@ class Curriculum:
                 total += self.skills[sid].importance * (0.6 ** d)
             for dep in self._dependents.get(sid, []):
                 frontier.append((dep, d + 1))
+        if depth == 3:
+            self._downstream_cache[skill_id] = total
         return total
 
     def topological_order(self):
+        # Iterative (0.9.0, see _check_acyclic); order is identical to
+        # the recursive post-order it replaces, and cached.
+        if self._topo_cache is not None:
+            return list(self._topo_cache)
         order, seen = [], set()
+        for root in self.skills:
+            if root in seen:
+                continue
+            stack = [(root, iter(self.skills[root].prerequisites))]
+            seen.add(root)
+            while stack:
+                sid, prereqs = stack[-1]
+                advanced = False
+                for pre in prereqs:
+                    if pre in seen:
+                        continue
+                    seen.add(pre)
+                    stack.append(
+                        (pre, iter(self.skills[pre].prerequisites)))
+                    advanced = True
+                    break
+                if not advanced:
+                    stack.pop()
+                    order.append(sid)
+        self._topo_cache = order
+        return list(order)
 
-        def visit(sid):
-            if sid in seen:
-                return
-            seen.add(sid)
-            for pre in self.skills[sid].prerequisites:
-                visit(pre)
-            order.append(sid)
-
-        for sid in self.skills:
-            visit(sid)
-        return order
+    def order_index(self):
+        """{skill_id: topological position}, cached (0.9.0)."""
+        if self._order_index_cache is None:
+            self._order_index_cache = {
+                sid: i for i, sid in enumerate(self.topological_order())}
+        return self._order_index_cache
 
     def to_dict(self):
         return {"skills": [
@@ -131,10 +189,14 @@ def load_curriculum(data):
     string used to iterate as single characters.
     """
     if isinstance(data, str):
+        if len(data) > MAX_CURRICULUM_TEXT_CHARS:
+            raise RequestContractError(
+                f"curriculum text is {len(data)} chars, exceeding the "
+                f"{MAX_CURRICULUM_TEXT_CHARS}-char resource envelope")
         data = loads_json_strict(data)  # dup keys refused (0.8.0)
     if type(data) is not dict:
         raise RequestContractError(
-            f"curriculum must be a JSON object, got {data!r}")
+            f"curriculum must be a JSON object, got {short_repr(data)}")
     unknown = sorted(set(data) - {"skills"})
     if unknown:
         raise RequestContractError(
@@ -142,39 +204,44 @@ def load_curriculum(data):
     rows = data.get("skills")
     if type(rows) is not list or not rows:
         raise RequestContractError("curriculum skills must be a non-empty list")
+    check_count("curriculum skills", len(rows), MAX_SKILLS)
     allowed = {"id", "name_ar", "name_en", "prerequisites", "minutes",
                "difficulty", "importance"}
     skills = {}
     for row in rows:
         if type(row) is not dict:
-            raise RequestContractError(f"skill row must be an object, got {row!r}")
+            raise RequestContractError(
+                f"skill row must be an object, got {short_repr(row)}")
         unknown = sorted(set(row) - allowed)
         if unknown:
             raise RequestContractError(
                 f"unknown skill field(s): {', '.join(unknown)}")
         if "id" not in row:
             raise RequestContractError("skill id is required")
-        sid = check_str("skill id", row["id"])
+        sid = check_str("skill id", row["id"], max_length=MAX_ID_CHARS)
         if sid in skills:
-            raise RequestContractError(f"duplicate skill id {sid!r}")
+            raise RequestContractError(f"duplicate skill id {short_repr(sid)}")
         prereqs = row.get("prerequisites", [])
         if type(prereqs) is not list:
             raise RequestContractError(
                 f"{sid}: prerequisites must be a list of skill ids, "
-                f"got {prereqs!r}")
+                f"got {short_repr(prereqs)}")
+        check_count(f"{sid} prerequisites", len(prereqs),
+                    MAX_PREREQUISITES_PER_SKILL)
         skills[sid] = Skill(
             id=sid,
             name_ar=check_str(f"{sid} name_ar", row.get("name_ar", sid),
-                              allow_empty=True),
+                              allow_empty=True, max_length=MAX_NAME_CHARS),
             name_en=check_str(f"{sid} name_en", row.get("name_en", sid),
-                              allow_empty=True),
+                              allow_empty=True, max_length=MAX_NAME_CHARS),
             prerequisites=tuple(prereqs),
-            minutes=float(check_number(f"{sid} minutes", row.get("minutes", 3.0), 0,
-                                 exclusive_minimum=True)),
+            minutes=float(check_number(f"{sid} minutes", row.get("minutes", 3.0),
+                                       MIN_SKILL_MINUTES, MAX_SKILL_MINUTES)),
             difficulty=float(check_number(f"{sid} difficulty",
                                     row.get("difficulty", 0.5), 0, 1)),
             importance=float(check_number(f"{sid} importance",
-                                    row.get("importance", 1.0), 0)))
+                                    row.get("importance", 1.0), 0,
+                                    MAX_SKILL_IMPORTANCE)))
     return Curriculum(skills)
 
 

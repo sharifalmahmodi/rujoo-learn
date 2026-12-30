@@ -16,7 +16,11 @@ import time
 from collections import Counter
 from contextlib import contextmanager
 
-from .request import check_int, check_number, check_str
+from .request import (MAX_ATTEMPT_COUNT, MAX_AUDIT_LIMIT, MAX_EVENT_LIMIT,
+                      MAX_HINT_COUNT, MAX_ID_CHARS, MAX_NAME_CHARS,
+                      MAX_PLAN_BYTES, MAX_STATE_BYTES, MAX_TIMESTAMP,
+                      RequestContractError, check_int, check_number,
+                      check_str)
 
 SCHEMA_VERSION = 2
 ROLES = ("teacher", "coordinator", "admin")
@@ -85,6 +89,8 @@ class Store:
     def create_token(self, role, label=""):
         if role not in ROLES:
             raise ValueError(f"unknown role {role}")
+        check_str("label", label, allow_empty=True,
+                  max_length=MAX_NAME_CHARS)
         token = secrets.token_urlsafe(24)
         digest = hashlib.sha256(token.encode()).hexdigest()
         self.conn.execute("INSERT INTO tokens VALUES (?,?,?)", (digest, role, label))
@@ -101,11 +107,19 @@ class Store:
         return row["role"] if row else None
 
     def audit(self, actor, action, detail=""):
+        check_str("actor", actor, allow_empty=True,
+                  max_length=MAX_NAME_CHARS)
+        check_str("action", action, allow_empty=True,
+                  max_length=MAX_ID_CHARS)
+        check_str("detail", detail, allow_empty=True, max_length=4096)
         self.conn.execute("INSERT INTO audit (actor, action, detail, created_at) "
                           "VALUES (?,?,?,?)", (actor, action, detail, time.time()))
         self._commit()
 
     def audit_log(self, limit=100):
+        # Resource envelope (0.9.0): a negative SQLite LIMIT means
+        # "all rows"; refuse it (and huge limits) by name instead.
+        check_int("limit", limit, 0, MAX_AUDIT_LIMIT)
         rows = self.conn.execute(
             "SELECT actor, action, detail, created_at FROM audit "
             "ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
@@ -121,9 +135,10 @@ class Store:
         # Strict contract (0.4.0): a numeric id used to be stored as
         # text while the API echoed the number back, so the id the
         # client held never matched the id in the store.
-        check_str("id", learner_id)
-        check_str("name", name, allow_empty=True)
-        check_str("class_name", class_name, allow_empty=True)
+        check_str("id", learner_id, max_length=MAX_ID_CHARS)
+        check_str("name", name, allow_empty=True, max_length=MAX_NAME_CHARS)
+        check_str("class_name", class_name, allow_empty=True,
+                  max_length=MAX_NAME_CHARS)
         self.conn.execute(
             "INSERT OR REPLACE INTO learners (id, name, class_name, created_at, state_json) "
             "VALUES (?,?,?,?,COALESCE((SELECT state_json FROM learners WHERE id=?),'{}'))",
@@ -136,9 +151,34 @@ class Store:
             "SELECT id, name, class_name FROM learners ORDER BY id").fetchall()
         return [dict(r) for r in rows]
 
+    def learner_count(self):
+        return self.conn.execute(
+            "SELECT COUNT(*) AS n FROM learners").fetchone()["n"]
+
+    def event_count(self, learner_id):
+        return self.conn.execute(
+            "SELECT COUNT(*) AS n FROM events WHERE learner_id=?",
+            (learner_id,)).fetchone()["n"]
+
+    @staticmethod
+    def _serialised(name, value, maximum):
+        """JSON text for storage, size-capped before any write (0.9.0)."""
+        try:
+            text = json.dumps(value)
+        except (RecursionError, TypeError, ValueError) as exc:
+            raise RequestContractError(
+                f"{name} is not serialisable JSON within the resource "
+                f"envelope ({type(exc).__name__})") from None
+        if len(text.encode("utf-8")) > maximum:
+            raise RequestContractError(
+                f"{name} serialises to {len(text.encode('utf-8'))} "
+                f"bytes, exceeding the {maximum}-byte resource envelope")
+        return text
+
     def save_state(self, learner_id, state_dict):
+        text = self._serialised("state", state_dict, MAX_STATE_BYTES)
         self.conn.execute("UPDATE learners SET state_json=? WHERE id=?",
-                          (json.dumps(state_dict), learner_id))
+                          (text, learner_id))
         self._commit()
 
     def load_state(self, learner_id):
@@ -147,12 +187,13 @@ class Store:
         return json.loads(row["state_json"] or "{}") if row else None
 
     def record_event(self, learner_id, skill_id, correct, hint_count=0, attempt_count=1, created_at=None):
-        check_str("learner_id", learner_id)
-        check_str("skill_id", skill_id)
-        check_int("hint_count", hint_count, 0)
-        check_int("attempt_count", attempt_count, 1)
+        check_str("learner_id", learner_id, max_length=MAX_ID_CHARS)
+        check_str("skill_id", skill_id, max_length=MAX_ID_CHARS)
+        check_int("hint_count", hint_count, 0, MAX_HINT_COUNT)
+        check_int("attempt_count", attempt_count, 1, MAX_ATTEMPT_COUNT)
         if created_at is not None:
-            created_at = check_number("created_at", created_at, 0)
+            created_at = check_number("created_at", created_at, 0,
+                                      MAX_TIMESTAMP)
         self.conn.execute(
             "INSERT INTO events (learner_id, skill_id, correct, hint_count, "
             "attempt_count, created_at) VALUES (?,?,?,?,?,?)",
@@ -162,7 +203,12 @@ class Store:
 
     def events(self, learner_id, limit=1000):
         # limit=None means all rows; pack export uses it so a learner
-        # with >1000 events is not silently truncated (0.5.0).
+        # with >1000 events is not silently truncated (0.5.0). An
+        # explicit limit is envelope-checked (0.9.0): negative meant
+        # "all rows" in SQLite and 10**30 crashed unnamed converting
+        # to a SQLite INTEGER.
+        if limit is not None:
+            check_int("limit", limit, 0, MAX_EVENT_LIMIT)
         sql = ("SELECT skill_id, correct, hint_count, attempt_count, created_at "
                "FROM events WHERE learner_id=? ORDER BY id")
         if limit is None:
@@ -190,9 +236,10 @@ class Store:
                               ensure_ascii=False) == target for r in rows)
 
     def save_plan(self, learner_id, plan_dict):
+        text = self._serialised("plan", plan_dict, MAX_PLAN_BYTES)
         self.conn.execute(
             "INSERT INTO plans (learner_id, plan_json, created_at) VALUES (?,?,?)",
-            (learner_id, json.dumps(plan_dict), time.time()))
+            (learner_id, text, time.time()))
         self._commit()
 
     def latest_plan(self, learner_id):

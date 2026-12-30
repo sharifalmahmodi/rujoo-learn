@@ -1,6 +1,8 @@
 """Teacher sheets: printable Arabic plan + class summary (plain text)."""
 from __future__ import annotations
 
+from .request import MAX_CLASS_SUMMARY_LEARNERS, RequestContractError
+
 
 def learner_sheet(curriculum, learner, plan, learner_name=""):
     lines = []
@@ -23,6 +25,15 @@ def learner_sheet(curriculum, learner, plan, learner_name=""):
 
 def class_summary(curriculum, learners):
     """Where the class stands, skill by skill (teacher/coordinator view)."""
+    bounded = []
+    for learner in learners:
+        if len(bounded) >= MAX_CLASS_SUMMARY_LEARNERS:
+            raise RequestContractError(
+                f"learners has more than {MAX_CLASS_SUMMARY_LEARNERS} "
+                f"entries, exceeding the {MAX_CLASS_SUMMARY_LEARNERS} "
+                f"resource envelope")
+        bounded.append(learner)
+    learners = bounded
     rows = []
     for sid, skill in curriculum.skills.items():
         vals = [l.skills[sid].mastery for l in learners if sid in l.skills]

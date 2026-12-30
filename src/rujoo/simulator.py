@@ -18,6 +18,9 @@ import random
 
 from .curriculum import default_curriculum
 from .mastery import LearnerState, SkillState
+from .request import (MAX_BUDGET_MINUTES, MAX_SIM_DAYS, MAX_SIM_LEARNERS,
+                      MAX_SIM_SEEDS, RequestContractError, check_int,
+                      check_number)
 from .rujoo import Rujoo
 
 
@@ -110,6 +113,12 @@ def _policy_items(policy, curriculum, obs, budget, rng, planner):
 
 
 def run_policy(policy, seed, learners=120, days=180, budget=24.0, curriculum=None):
+    # Resource envelope (0.9.0): learners x days sessions were
+    # unbounded (5 learners x 100,000 days = 201,432 items; the CLI
+    # benchmark door multiplied that by 27 policy/seed runs).
+    learners = check_int("learners", learners, 1, MAX_SIM_LEARNERS)
+    days = check_number("days", days, 0, MAX_SIM_DAYS)
+    budget = check_number("budget", budget, 0, MAX_BUDGET_MINUTES)
     curriculum = curriculum or default_curriculum()
     rng = random.Random(seed)
     planner_kwargs = {}
@@ -169,6 +178,15 @@ POLICIES = ["curriculum", "weakest", "due", "random", "rujoo",
 
 
 def run_benchmark(seeds=(11, 22, 33), learners=120):
+    bounded_seeds = []
+    for seed in seeds:
+        if len(bounded_seeds) >= MAX_SIM_SEEDS:
+            raise RequestContractError(
+                f"seeds has more than {MAX_SIM_SEEDS} entries, "
+                f"exceeding the {MAX_SIM_SEEDS} resource envelope")
+        bounded_seeds.append(seed)
+    seeds = bounded_seeds
+    check_int("learners", learners, 1, MAX_SIM_LEARNERS)
     results = {}
     for policy in POLICIES:
         runs = [run_policy(policy, seed, learners=learners) for seed in seeds]

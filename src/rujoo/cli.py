@@ -3,14 +3,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 
 from .curriculum import default_curriculum
 from .mastery import LearnerState, SkillState
 from .packs import export_pack, import_pack
 from .report import learner_sheet
-from .request import (RequestContractError, check_int, check_number,
-                      loads_json_strict)
+from .request import (MAX_BUDGET_MINUTES, MAX_CLI_BENCHMARK_LEARNERS,
+                      MAX_ID_CHARS, MAX_PACK_BYTES, MAX_SCENARIO_BYTES,
+                      RequestContractError, check_int, check_number,
+                      check_str, loads_json_strict, short_repr)
 from .rujoo import Rujoo
 from .server import learner_to_state, serve, state_to_learner
 from .store import Store
@@ -84,21 +87,25 @@ def _dispatch(args, curriculum):
             print(learner_sheet(curriculum, learner, plan, "متعلم عائد بعد انقطاع"))
             print(json.dumps(plan.to_dict(), ensure_ascii=False, indent=1))
         elif args.command == "plan":
-            check_number("budget_minutes (--minutes)", args.minutes, 0)
+            check_str("learner_id", args.learner_id, max_length=MAX_ID_CHARS)
+            check_number("budget_minutes (--minutes)", args.minutes, 0,
+                         MAX_BUDGET_MINUTES)
             store = Store(args.db)
             if not store.has_learner(args.learner_id):
                 raise RequestContractError(
-                    f"unknown learner_id {args.learner_id!r}")
+                    f"unknown learner_id {short_repr(args.learner_id)}")
             learner = state_to_learner(args.learner_id, store.load_state(args.learner_id))
             plan = Rujoo(curriculum).plan(learner, budget_minutes=args.minutes)
             store.save_plan(args.learner_id, plan.to_dict())
             print(json.dumps(plan.to_dict(), ensure_ascii=False, indent=1))
         elif args.command == "sheet":
-            check_number("budget_minutes (--minutes)", args.minutes, 0)
+            check_str("learner_id", args.learner_id, max_length=MAX_ID_CHARS)
+            check_number("budget_minutes (--minutes)", args.minutes, 0,
+                         MAX_BUDGET_MINUTES)
             store = Store(args.db)
             if not store.has_learner(args.learner_id):
                 raise RequestContractError(
-                    f"unknown learner_id {args.learner_id!r}")
+                    f"unknown learner_id {short_repr(args.learner_id)}")
             learner = state_to_learner(args.learner_id, store.load_state(args.learner_id))
             plan = Rujoo(curriculum).plan(learner, budget_minutes=args.minutes)
             print(learner_sheet(curriculum, learner, plan))
@@ -118,6 +125,12 @@ def _dispatch(args, curriculum):
                     json.dump(pack, fh, ensure_ascii=False)
                 print(f"exported {len(pack['learners'])} learners -> {args.file}")
             else:
+                # Resource envelope (0.9.0): file size refused by
+                # name before the pack is read whole into memory.
+                if os.path.getsize(args.file) > MAX_PACK_BYTES:
+                    raise RequestContractError(
+                        f"pack file exceeds the {MAX_PACK_BYTES}-byte "
+                        f"resource envelope")
                 with open(args.file, encoding="utf-8") as fh:
                     # Strict (0.8.0): duplicate keys / NaN refused by
                     # name (exit 3) before checksum or any write.
@@ -131,6 +144,10 @@ def _dispatch(args, curriculum):
             from .gate import GateRefusal, compare_scenarios
             def _load(path, label):
                 try:
+                    if os.path.getsize(path) > MAX_SCENARIO_BYTES:
+                        raise GateRefusal(
+                            f"scenario file exceeds the "
+                            f"{MAX_SCENARIO_BYTES}-byte resource envelope")
                     with open(path, encoding="utf-8") as fh:
                         return loads_json_strict(fh.read())
                 except (OSError, ValueError) as exc:
@@ -163,7 +180,8 @@ def _dispatch(args, curriculum):
                 print("PASS" if result["passed"] else "FAIL")
             return 0 if result["passed"] else 1
         elif args.command == "benchmark":
-            check_int("learners (--learners)", args.learners, 1)
+            check_int("learners (--learners)", args.learners, 1,
+                      MAX_CLI_BENCHMARK_LEARNERS)
             from .simulator import run_benchmark
             print(json.dumps(run_benchmark(learners=args.learners), indent=1))
         return 0

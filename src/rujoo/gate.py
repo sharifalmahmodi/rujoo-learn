@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import math
 
+from .request import short_repr
 from .simulator import run_policy
 
 POLICIES = ("rujoo", "rujoo-no-unlock", "rujoo-no-diagnostic",
@@ -39,7 +40,7 @@ def _num(value, name, lo, hi):
     if isinstance(value, bool) or not isinstance(value, (int, float)) \
             or not math.isfinite(value) or not lo <= value <= hi:
         raise GateRefusal(f"{name} must be a number in [{lo}, {hi}], "
-                          f"got {value!r}")
+                          f"got {short_repr(value)}")
     return float(value)
 
 
@@ -47,7 +48,7 @@ def _int(value, name, lo, hi):
     if isinstance(value, bool) or not isinstance(value, int) \
             or not lo <= value <= hi:
         raise GateRefusal(f"{name} must be an int in [{lo}, {hi}], "
-                          f"got {value!r}")
+                          f"got {short_repr(value)}")
     return value
 
 
@@ -56,10 +57,13 @@ def parse_scenario(body, label="scenario"):
         raise GateRefusal(f"{label} must be a JSON object")
     unknown = set(body) - _KEYS
     if unknown:
-        raise GateRefusal(f"{label}: unknown keys {sorted(unknown)}")
+        shown = ", ".join(short_repr(u, 40)
+                          for u in sorted(unknown, key=str)[:8])
+        raise GateRefusal(f"{label}: unknown keys {shown}")
     policy = body.get("policy", "rujoo")
     if policy not in POLICIES:
-        raise GateRefusal(f"{label}.policy {policy!r} not in {POLICIES}")
+        raise GateRefusal(
+            f"{label}.policy {short_repr(policy)} not in {POLICIES}")
     return {
         "policy": policy,
         "seed": _int(body.get("seed", 7), f"{label}.seed", 0, 2**31 - 1),

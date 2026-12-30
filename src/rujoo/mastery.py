@@ -18,8 +18,12 @@ import math
 import os
 from dataclasses import dataclass, field
 
-from .request import (RequestContractError, check_bool, check_int,
-                      check_number, check_str, loads_json_strict)
+from .request import (MAX_ATTEMPT_COUNT, MAX_GAP_DAYS, MAX_HINT_COUNT,
+                      MAX_ID_CHARS, MAX_LEARNER_SKILLS, MAX_MODEL_BYTES,
+                      MAX_MODEL_ENTRIES, MAX_SESSION_ID_CHARS,
+                      RequestContractError, check_bool, check_int,
+                      check_number, check_str, loads_json_strict,
+                      short_repr)
 
 _MODEL_PATH = os.path.join(os.path.dirname(__file__), "model.json")
 
@@ -43,17 +47,29 @@ def load_model(path=None):
     intercept plus every feature weight/mean/sd must be a finite
     number (sds positive) before the artifact is trusted.
     """
-    with open(path or _MODEL_PATH, encoding="utf-8") as fh:
+    model_path = path or _MODEL_PATH
+    # Resource envelope (0.9.0): refuse an oversized artifact by name
+    # before reading it whole into memory.
+    if os.path.getsize(model_path) > MAX_MODEL_BYTES:
+        raise ModelContractError(
+            f"model artifact exceeds the {MAX_MODEL_BYTES}-byte "
+            f"resource envelope")
+    with open(model_path, encoding="utf-8") as fh:
         try:
             model = loads_json_strict(fh.read())
         except RequestContractError as exc:
             raise ModelContractError(f"model artifact: {exc}") from exc
     if type(model) is not dict:
         raise ModelContractError("model artifact must be a JSON object")
-    for section in ("weights", "means", "sds"):
-        if type(model.get(section)) is not dict:
+    for section in ("weights", "means", "sds", "skill_rates"):
+        value = model.get(section)
+        if section != "skill_rates" and type(value) is not dict:
             raise ModelContractError(
                 f"model artifact {section} must be an object")
+        if type(value) is dict and len(value) > MAX_MODEL_ENTRIES:
+            raise ModelContractError(
+                f"model artifact {section} has {len(value)} entries, "
+                f"exceeding the {MAX_MODEL_ENTRIES} resource envelope")
     fields = [("intercept", model.get("intercept"))]
     for name in FEATURES:
         for section in ("weights", "means", "sds"):
@@ -63,7 +79,7 @@ def load_model(path=None):
         if type(value) not in (int, float) or not math.isfinite(value):
             raise ModelContractError(
                 f"model artifact {name} must be a finite number, "
-                f"got {value!r}")
+                f"got {short_repr(value)}")
         if name.startswith("sds.") and value <= 0:
             raise ModelContractError(
                 f"model artifact {name} must be > 0, got {value}")
@@ -143,7 +159,8 @@ class LearnerState:
         its spacing gap is the true absence. Negative or non-finite gaps
         are refused rather than silently rewinding or poisoning the state.
         """
-        days = check_number("days_since_last_session", days, 0)
+        days = check_number("days_since_last_session", days, 0,
+                            MAX_GAP_DAYS)
         for st in self.skills.values():
             st.last_seen_days_ago += days
         return days
@@ -160,7 +177,8 @@ class LearnerState:
         one, an explicit begin_session() call always ages.
         """
         if session_id is not None:
-            check_str("session_id", session_id)
+            check_str("session_id", session_id,
+                      max_length=MAX_SESSION_ID_CHARS)
         if session_id is not None and session_id == self.last_session_id:
             return False
         self.age(days_since_last_session)
@@ -184,14 +202,25 @@ class LearnerState:
         # Strict contract (0.4.0): no coercions. Before, a negative
         # hint_count made evidence > 1 and inflated mastery, and
         # attempt_count <= 0 poisoned the burden feature silently.
-        check_str("skill_id", skill_id)
+        check_str("skill_id", skill_id, max_length=MAX_ID_CHARS)
         check_bool("correct", correct)
-        check_int("hint_count", hint_count, 0)
-        check_int("attempt_count", attempt_count, 1)
+        check_int("hint_count", hint_count, 0, MAX_HINT_COUNT)
+        check_int("attempt_count", attempt_count, 1, MAX_ATTEMPT_COUNT)
         if session_id is not None:
-            check_str("session_id", session_id)
+            check_str("session_id", session_id,
+                      max_length=MAX_SESSION_ID_CHARS)
         gap = check_number("days_since_last_session",
-                           days_since_last_session, 0)
+                           days_since_last_session, 0, MAX_GAP_DAYS)
+        # Resource envelope (0.9.0): record() touches every known
+        # skill (interactions_since), so unbounded distinct skill_ids
+        # made recording quadratic and the state unbounded. Refuse a
+        # new skill past the cap before any ageing/mutation.
+        if skill_id not in self.skills \
+                and len(self.skills) >= MAX_LEARNER_SKILLS:
+            raise RequestContractError(
+                f"learner skills has {len(self.skills)} entries; a new "
+                f"skill_id exceeds the {MAX_LEARNER_SKILLS} resource "
+                f"envelope")
         if session_id is not None:
             self.begin_session(gap, session_id=session_id)
         elif gap > 0:

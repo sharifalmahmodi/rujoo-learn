@@ -31,8 +31,13 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
-from .request import (RequestContractError, check_int, check_number,
-                      check_str)
+from .request import (MAX_BUDGET_MINUTES, MAX_HORIZON_DAYS,
+                      MAX_HORIZON_POINTS, MAX_HORIZON_PROBABILITY,
+                      MAX_ID_CHARS, MAX_LEARNERS_PER_ALLOCATION,
+                      MAX_PLAN_ITEMS, MAX_PLANNER_WEIGHT, MAX_SKILLS,
+                      MAX_TOTAL_MINUTES,
+                      RequestContractError, check_count, check_int,
+                      check_number, check_str, short_repr)
 
 # Default return-horizon distribution for interrupted schooling: the next
 # session might be tomorrow, next week, next month, or after a term break.
@@ -91,11 +96,27 @@ class Rujoo:
         # weight used to flow through every comparison as False and
         # produce a plausible-looking plan that honoured nothing.
         raw_horizons = DEFAULT_HORIZONS if horizons is None else horizons
+        # Resource envelope (0.9.0): score_skill loops the horizon
+        # distribution for every skill on every greedy/swap pass, so
+        # 20,000 horizon points made one 24-minute plan take ~12 s.
+        # Count is refused by name as soon as it passes the cap,
+        # before the pairs are validated or stored.
+        pairs = []
         try:
-            pairs = [(check_number("horizon days", d, 0, exclusive_minimum=True),
-                      check_number("horizon probability", p, 0))
-                     for d, p in raw_horizons]
-        except TypeError:
+            for d, p in raw_horizons:
+                if len(pairs) >= MAX_HORIZON_POINTS:
+                    raise RequestContractError(
+                        f"horizons has more than {MAX_HORIZON_POINTS} "
+                        f"points, exceeding the {MAX_HORIZON_POINTS}-point "
+                        f"resource envelope")
+                pairs.append((
+                    check_number("horizon days", d, 0, MAX_HORIZON_DAYS,
+                                 exclusive_minimum=True),
+                    check_number("horizon probability", p, 0,
+                                 MAX_HORIZON_PROBABILITY)))
+        except (TypeError, ValueError) as exc:
+            if isinstance(exc, RequestContractError):
+                raise
             raise RequestContractError(
                 "horizons must be (days, probability) pairs") from None
         total = sum(p for _, p in pairs)
@@ -103,24 +124,37 @@ class Rujoo:
             raise RequestContractError(
                 "horizons need at least one pair with probability > 0")
         self.horizons = [(d, p / total) for d, p in pairs]
-        self.unlock_weight = check_number("unlock_weight", unlock_weight, 0)
+        self.unlock_weight = check_number("unlock_weight", unlock_weight, 0,
+                                          MAX_PLANNER_WEIGHT)
         self.diagnostic_weight = check_number("diagnostic_weight",
-                                              diagnostic_weight, 0)
+                                              diagnostic_weight, 0,
+                                              MAX_PLANNER_WEIGHT)
         self.frustration_weight = check_number("frustration_weight",
-                                               frustration_weight, 0)
+                                               frustration_weight, 0,
+                                               MAX_PLANNER_WEIGHT)
         self.prereq_threshold = check_number("prereq_threshold",
                                              prereq_threshold, 0, 1)
-        self.max_new = check_int("max_new", max_new, 0)
+        self.max_new = check_int("max_new", max_new, 0, MAX_SKILLS)
         self.eta = check_number("eta", eta, 0, 1)
 
     # -- scoring ---------------------------------------------------------
-    def score_skill(self, learner, skill_id, planned=()):
+    def score_skill(self, learner, skill_id, planned=(), _cache=None):
         """Marginal value of practising skill_id in this session."""
-        check_str("skill_id", skill_id)
+        check_str("skill_id", skill_id, max_length=MAX_ID_CHARS)
         if skill_id not in self.curriculum.skills:
             raise RequestContractError(
-                f"skill_id {skill_id!r} is not in the curriculum")
+                f"skill_id {short_repr(skill_id)} is not in the curriculum")
         skill = self.curriculum.skills[skill_id]
+        # Exact memoisation within one plan() call (0.9.0): a score
+        # depends on `planned` only through which of this skill's
+        # prerequisites are planned, so that subset is the cache key.
+        # Cached dicts are treated as read-only by the planner.
+        cache_key = None
+        if _cache is not None:
+            cache_key = (skill_id, frozenset(
+                pre for pre in skill.prerequisites if pre in planned))
+            if cache_key in _cache:
+                return _cache[cache_key]
         st = learner.skills.get(skill_id)
         from .mastery import SkillState
         st = st or SkillState()
@@ -160,7 +194,7 @@ class Rujoo:
         elif p_success > 0.97:
             frustration = self.frustration_weight * (p_success - 0.97) * 2
         value = skill.importance * expected + unlock + diagnostic - frustration
-        return {
+        scored = {
             "skill_id": skill_id, "value": value, "blocked": blocked,
             "readiness": readiness, "p_success": p_success, "gain": gain,
             "expected_retained_gain": expected, "unlock": unlock,
@@ -169,6 +203,9 @@ class Rujoo:
             "is_diagnostic": bool(long_absence and diagnostic > 0.02),
             "minutes": skill.minutes,
         }
+        if _cache is not None:
+            _cache[cache_key] = scored
+        return scored
 
     def _reason(self, scored):
         skill = self.curriculum.skills[scored["skill_id"]]
@@ -189,18 +226,26 @@ class Rujoo:
 
     # -- planning --------------------------------------------------------
     def plan(self, learner, budget_minutes=24.0, max_new=None):
-        budget_minutes = check_number("budget_minutes", budget_minutes, 0)
+        budget_minutes = check_number("budget_minutes", budget_minutes, 0,
+                                      MAX_BUDGET_MINUTES)
         max_new = self.max_new if max_new is None else check_int(
-            "max_new", max_new, 0)
+            "max_new", max_new, 0, MAX_SKILLS)
         planned, chosen, used, new_count = [], [], 0.0, 0
+        cache = {}
         # Greedy by value per minute, rescored as the plan grows so
         # prerequisite closure and diminishing returns are honoured.
-        while True:
+        # Resource envelope (0.9.0): a session plan holds at most
+        # MAX_PLAN_ITEMS items; before, a huge budget on a large
+        # curriculum built plans of hundreds of items and the swap
+        # pass cost grew with plan x curriculum x plan.
+        while len(planned) < MAX_PLAN_ITEMS:
             best = None
             for sid in self.curriculum.skills:
                 if sid in planned:
                     continue
-                scored = self.score_skill(learner, sid, planned=set(planned))
+                scored = self.score_skill(learner, sid,
+                                          planned=set(planned),
+                                          _cache=cache)
                 if scored["blocked"] or scored["value"] <= 0:
                     continue
                 if used + scored["minutes"] > budget_minutes:
@@ -217,10 +262,11 @@ class Rujoo:
             chosen.append(scored)
             used += scored["minutes"]
             new_count += 1 if scored["is_new"] else 0
-        chosen = self._swap_improve(learner, chosen, budget_minutes, max_new)
+        chosen = self._swap_improve(learner, chosen, budget_minutes,
+                                    max_new, cache)
         # Order: prerequisites first, diagnostics early (they inform the
         # teacher), then by value density.
-        order_index = {sid: i for i, sid in enumerate(self.curriculum.topological_order())}
+        order_index = self.curriculum.order_index()
         chosen.sort(key=lambda s: (order_index[s["skill_id"]], -s["value"]))
         # Rescore in plan order (0.7.0): the dicts above were scored
         # against whatever partial plan existed when each skill was
@@ -232,7 +278,7 @@ class Rujoo:
         rescored, planned_ids = [], set()
         for scored in chosen:
             fresh = self.score_skill(learner, scored["skill_id"],
-                                     planned=planned_ids)
+                                     planned=planned_ids, _cache=cache)
             if fresh["blocked"]:
                 continue
             rescored.append(fresh)
@@ -249,7 +295,7 @@ class Rujoo:
                 is_new=scored["is_new"], is_diagnostic=scored["is_diagnostic"]))
         return SessionPlan(learner.learner_id, items, budget_minutes)
 
-    def _plan_value(self, learner, chosen):
+    def _plan_value(self, learner, chosen, _cache=None):
         """Total value in plan order; -inf if closure is broken.
 
         Before 0.7.0 a blocked skill still counted at full value here,
@@ -261,22 +307,26 @@ class Rujoo:
         it is not a valid plan at all.
         """
         planned, total = set(), 0.0
-        chosen_ids = {c["skill_id"] for c in chosen}
-        for sid in self.curriculum.topological_order():
-            if sid in chosen_ids:
-                scored = self.score_skill(learner, sid, planned=planned)
-                if scored["blocked"]:
-                    return float("-inf")
-                total += scored["value"]
-                planned.add(sid)
+        # Same scoring sequence as scanning the full topological
+        # order (0.9.0), without the O(curriculum) scan per trial.
+        order_index = self.curriculum.order_index()
+        for sid in sorted({c["skill_id"] for c in chosen},
+                          key=order_index.__getitem__):
+            scored = self.score_skill(learner, sid, planned=planned,
+                                      _cache=_cache)
+            if scored["blocked"]:
+                return float("-inf")
+            total += scored["value"]
+            planned.add(sid)
         return total
 
-    def _swap_improve(self, learner, chosen, budget_minutes, max_new):
+    def _swap_improve(self, learner, chosen, budget_minutes, max_new,
+                      _cache=None):
         """Local search: replace one planned skill with one unplanned skill
         whenever total plan value rises. Never returns a worse plan."""
         if not chosen:
             return chosen
-        current = self._plan_value(learner, chosen)
+        current = self._plan_value(learner, chosen, _cache)
         improved = True
         rounds = 0
         while improved and rounds < 3:
@@ -288,7 +338,9 @@ class Rujoo:
                         continue
                     trial = [c for c in chosen if c["skill_id"] != out["skill_id"]]
                     scored = self.score_skill(
-                        learner, sid, planned={c["skill_id"] for c in trial})
+                        learner, sid,
+                        planned={c["skill_id"] for c in trial},
+                        _cache=_cache)
                     if scored["blocked"] or scored["value"] <= 0:
                         continue
                     if sum(c["minutes"] for c in trial) + scored["minutes"] > budget_minutes:
@@ -296,7 +348,7 @@ class Rujoo:
                     if sum(1 for c in trial if c["is_new"]) + (1 if scored["is_new"] else 0) > max_new:
                         continue
                     trial.append(scored)
-                    value = self._plan_value(learner, trial)
+                    value = self._plan_value(learner, trial, _cache)
                     if value > current + 1e-9:
                         chosen, current, improved = trial, value, True
                         break
@@ -331,18 +383,36 @@ class Rujoo:
                 weight += skill.importance
             return 1.0 - (total / weight if weight else 0.0)
 
-        total_minutes = check_number("total_minutes", total_minutes, 0)
-        per_learner_cap = check_number("per_learner_cap", per_learner_cap, 0)
-        learners = list(learners)
-        ids = [check_str("learner_id", l.learner_id) for l in learners]
-        duplicates = sorted({i for i in ids if ids.count(i) > 1})
+        total_minutes = check_number("total_minutes", total_minutes, 0,
+                                     MAX_TOTAL_MINUTES)
+        per_learner_cap = check_number("per_learner_cap", per_learner_cap, 0,
+                                       MAX_BUDGET_MINUTES)
+        # Resource envelope (0.9.0): each learner costs a full plan;
+        # count is refused as soon as it passes the cap, before any
+        # planning (a generator is not drained unboundedly either).
+        bounded = []
+        for learner in learners:
+            if len(bounded) >= MAX_LEARNERS_PER_ALLOCATION:
+                raise RequestContractError(
+                    f"learners has more than "
+                    f"{MAX_LEARNERS_PER_ALLOCATION} entries, exceeding "
+                    f"the {MAX_LEARNERS_PER_ALLOCATION}-learner resource "
+                    f"envelope")
+            bounded.append(learner)
+        learners = bounded
+        ids = [check_str("learner_id", l.learner_id,
+                         max_length=MAX_ID_CHARS) for l in learners]
+        seen, dup_set = set(), set()
+        for i in ids:
+            (dup_set if i in seen else seen).add(i)
+        duplicates = sorted(dup_set)
         if duplicates:
             # Before 0.4.0 duplicates collapsed in the weights/plans
             # dicts: one entry silently overwrote the other and device
             # minutes vanished from the returned total.
             raise RequestContractError(
                 f"duplicate learner_id(s) in allocation: "
-                f"{', '.join(duplicates)}")
+                f"{', '.join(duplicates[:8])}")
         weights = {l.learner_id: 0.5 + behind(l) for l in learners}
         total_weight = sum(weights.values()) or 1.0
         plans, spent = {}, 0.0

@@ -23,10 +23,11 @@ from urllib.parse import unquote, urlparse
 from .curriculum import default_curriculum
 from .mastery import LearnerState, SkillState, predict_correct
 from .report import learner_sheet
-from .request import (RequestContractError, loads_json_strict,
-                      parse_allocate_request,
+from .request import (MAX_BODY_BYTES, MAX_ID_CHARS, MAX_LEARNER_SKILLS,
+                      RequestContractError, check_count, check_str,
+                      loads_json_strict, parse_allocate_request,
                       parse_event_request, parse_learner_request,
-                      parse_plan_request)
+                      parse_plan_request, short_repr)
 from .rujoo import Rujoo
 from .store import Store
 
@@ -34,6 +35,17 @@ from .store import Store
 def state_to_learner(learner_id, state):
     learner = LearnerState(learner_id)
     if state:
+        # Resource envelope (0.9.0): a stored state with unbounded
+        # skill entries was rebuilt on every request for the learner.
+        if type(state) is not dict:
+            raise RequestContractError("learner state must be a JSON object")
+        for section in ("skills", "interactions_since"):
+            entries = state.get(section, {})
+            if type(entries) is not dict:
+                raise RequestContractError(
+                    f"learner state {section} must be a JSON object")
+            check_count(f"learner state {section}", len(entries),
+                        MAX_LEARNER_SKILLS)
         learner.total_attempts = state.get("total_attempts", 0)
         learner.total_correct = state.get("total_correct", 0)
         learner.interactions_since = state.get("interactions_since", {})
@@ -100,6 +112,14 @@ def make_handler(store, curriculum):
                 raise RequestContractError("invalid Content-Length") from None
             if length < 0:
                 raise RequestContractError("invalid Content-Length")
+            if length > MAX_BODY_BYTES:
+                # Resource envelope (0.9.0): before, the declared
+                # length was read whole -- a 5 MB learner name was
+                # accepted and stored verbatim (HTTP 201). Refuse by
+                # name before reading a byte of the body.
+                raise RequestContractError(
+                    f"request body Content-Length {length} exceeds "
+                    f"the {MAX_BODY_BYTES}-byte resource envelope")
             if not length:
                 return {}
             # Strict (0.8.0): duplicate keys / NaN constants refused
@@ -132,10 +152,20 @@ def make_handler(store, curriculum):
                 return self._json(200, {"learners": store.list_learners()})
             if path.startswith("/api/sheet/"):
                 learner_id = unquote(path.split("/", 3)[3])
+                try:
+                    check_str("learner_id", learner_id,
+                              max_length=MAX_ID_CHARS)
+                except RequestContractError as exc:
+                    return self._json(400, {"error": str(exc)})
                 if not store.has_learner(learner_id):
-                    return self._json(404, {"error": f"unknown learner_id {learner_id!r}"})
-                learner = state_to_learner(learner_id, store.load_state(learner_id))
-                plan = planner.plan(learner, budget_minutes=24)
+                    return self._json(404, {"error":
+                        f"unknown learner_id {short_repr(learner_id)}"})
+                try:
+                    learner = state_to_learner(
+                        learner_id, store.load_state(learner_id))
+                    plan = planner.plan(learner, budget_minutes=24)
+                except RequestContractError as exc:
+                    return self._json(400, {"error": str(exc)})
                 return self._send(200, learner_sheet(curriculum, learner, plan),
                                   "text/plain")
             return self._json(404, {"error": "not found"})
@@ -159,7 +189,7 @@ def make_handler(store, curriculum):
                     req = parse_event_request(body, curriculum.skills)
                     if not store.has_learner(req["learner_id"]):
                         return self._json(404, {"error":
-                            f"unknown learner_id {req['learner_id']!r}"})
+                            f"unknown learner_id {short_repr(req['learner_id'])}"})
                     learner = state_to_learner(
                         req["learner_id"], store.load_state(req["learner_id"]))
                     learner.record(req["skill_id"], req["correct"],
@@ -180,7 +210,7 @@ def make_handler(store, curriculum):
                     req = parse_plan_request(body)
                     if not store.has_learner(req["learner_id"]):
                         return self._json(404, {"error":
-                            f"unknown learner_id {req['learner_id']!r}"})
+                            f"unknown learner_id {short_repr(req['learner_id'])}"})
                     learner = state_to_learner(
                         req["learner_id"], store.load_state(req["learner_id"]))
                     plan = planner.plan(learner,
@@ -192,7 +222,7 @@ def make_handler(store, curriculum):
                            if not store.has_learner(lid)]
                 if unknown:
                     return self._json(404, {"error":
-                        f"unknown learner_id {unknown[0]!r}"})
+                        f"unknown learner_id {short_repr(unknown[0])}"})
                 learners = [state_to_learner(lid, store.load_state(lid))
                             for lid in req["learner_ids"]]
                 plans = planner.allocate_class(

@@ -7,10 +7,18 @@ evaluation protocol and claims are documented in docs/algorithms.md.
 """
 from .curriculum import Curriculum, Skill, default_curriculum, load_curriculum
 from .mastery import BKT, LearnerState, SkillState, predict_correct
-from .request import RequestContractError
+from .request import (MAX_BUDGET_MINUTES, MAX_HORIZON_POINTS,
+                      MAX_LEARNERS_PER_ALLOCATION, MAX_PACK_LEARNERS,
+                      MAX_PLAN_ITEMS,
+                      MAX_SKILLS, MAX_TOTAL_MINUTES, MAX_WORKER_LEARNERS,
+                      RequestContractError)
 from .rujoo import Rujoo, SessionPlan
 
-__version__ = "0.8.0"
+__version__ = "0.9.0"
 __all__ = ["Curriculum", "Skill", "default_curriculum", "load_curriculum",
            "BKT", "LearnerState", "SkillState", "predict_correct",
-           "Rujoo", "SessionPlan", "RequestContractError", "__version__"]
+           "Rujoo", "SessionPlan", "RequestContractError", "__version__",
+           "MAX_BUDGET_MINUTES", "MAX_TOTAL_MINUTES", "MAX_HORIZON_POINTS",
+           "MAX_LEARNERS_PER_ALLOCATION", "MAX_SKILLS", "MAX_PACK_LEARNERS",
+           "MAX_PLAN_ITEMS",
+           "MAX_WORKER_LEARNERS"]
