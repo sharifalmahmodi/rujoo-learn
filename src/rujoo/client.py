@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import urllib.request
 
+from .request import loads_json_strict
+
 
 class RujooClient:
     def __init__(self, base_url="http://127.0.0.1:8765", token=None):
@@ -17,7 +19,7 @@ class RujooClient:
         if self.token:
             req.add_header("Authorization", f"Bearer {self.token}")
         with urllib.request.urlopen(req, timeout=30) as resp:
-            return json.loads(resp.read().decode("utf-8"))
+            return loads_json_strict(resp.read().decode("utf-8"))
 
     def health(self):
         return self._call("GET", "/api/health")

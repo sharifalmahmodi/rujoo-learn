@@ -8,10 +8,10 @@ deployment replaces it with its own JSON through ``load_curriculum``.
 """
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
 
-from .request import (RequestContractError, check_number, check_str)
+from .request import (RequestContractError, check_number, check_str,
+                      loads_json_strict)
 
 
 @dataclass(frozen=True)
@@ -131,7 +131,7 @@ def load_curriculum(data):
     string used to iterate as single characters.
     """
     if isinstance(data, str):
-        data = json.loads(data)
+        data = loads_json_strict(data)  # dup keys refused (0.8.0)
     if type(data) is not dict:
         raise RequestContractError(
             f"curriculum must be a JSON object, got {data!r}")

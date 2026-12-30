@@ -23,7 +23,8 @@ from urllib.parse import unquote, urlparse
 from .curriculum import default_curriculum
 from .mastery import LearnerState, SkillState, predict_correct
 from .report import learner_sheet
-from .request import (RequestContractError, parse_allocate_request,
+from .request import (RequestContractError, loads_json_strict,
+                      parse_allocate_request,
                       parse_event_request, parse_learner_request,
                       parse_plan_request)
 from .rujoo import Rujoo
@@ -101,7 +102,10 @@ def make_handler(store, curriculum):
                 raise RequestContractError("invalid Content-Length")
             if not length:
                 return {}
-            return json.loads(self.rfile.read(length).decode("utf-8"))
+            # Strict (0.8.0): duplicate keys / NaN constants refused
+            # by name (400) instead of silently last-wins.
+            return loads_json_strict(
+                self.rfile.read(length).decode("utf-8"))
 
         def _role(self):
             token = self.headers.get("Authorization", "").replace("Bearer ", "")

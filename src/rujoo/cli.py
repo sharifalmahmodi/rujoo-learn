@@ -9,7 +9,8 @@ from .curriculum import default_curriculum
 from .mastery import LearnerState, SkillState
 from .packs import export_pack, import_pack
 from .report import learner_sheet
-from .request import RequestContractError, check_int, check_number
+from .request import (RequestContractError, check_int, check_number,
+                      loads_json_strict)
 from .rujoo import Rujoo
 from .server import learner_to_state, serve, state_to_learner
 from .store import Store
@@ -118,7 +119,9 @@ def _dispatch(args, curriculum):
                 print(f"exported {len(pack['learners'])} learners -> {args.file}")
             else:
                 with open(args.file, encoding="utf-8") as fh:
-                    pack = json.load(fh)
+                    # Strict (0.8.0): duplicate keys / NaN refused by
+                    # name (exit 3) before checksum or any write.
+                    pack = loads_json_strict(fh.read())
                 print(f"imported {import_pack(store, pack)} learners")
         elif args.command == "token":
             store = Store(args.db)
@@ -129,8 +132,8 @@ def _dispatch(args, curriculum):
             def _load(path, label):
                 try:
                     with open(path, encoding="utf-8") as fh:
-                        return json.load(fh)
-                except (OSError, json.JSONDecodeError) as exc:
+                        return loads_json_strict(fh.read())
+                except (OSError, ValueError) as exc:
                     raise GateRefusal(f"{label} {path}: {exc}") from exc
             try:
                 result = compare_scenarios(

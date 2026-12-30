@@ -18,24 +18,71 @@ import math
 import os
 from dataclasses import dataclass, field
 
-from .request import check_bool, check_int, check_number, check_str
+from .request import (RequestContractError, check_bool, check_int,
+                      check_number, check_str, loads_json_strict)
 
 _MODEL_PATH = os.path.join(os.path.dirname(__file__), "model.json")
 
 
+FEATURES = ["logatt", "rate", "streak_cap", "loggap", "gap_big", "loguatt",
+            "urate", "skillrate", "hintrate", "attcnt", "rate_logatt",
+            "urate_skill", "failrate"]
+
+
+class ModelContractError(ValueError):
+    """The model artifact violated its contract; the message names it."""
+
+
+def load_model(path=None):
+    """Load and validate a model artifact (0.8.0).
+
+    Before, plain ``json.load`` silently kept the last value of a
+    duplicated key (a duplicate intercept -5 -> 5 predicted 0.986) and
+    a NaN weight predicted NaN (docs/duplicate-key.json). Duplicate
+    keys and NaN/Infinity constants are now refused by name, and the
+    intercept plus every feature weight/mean/sd must be a finite
+    number (sds positive) before the artifact is trusted.
+    """
+    with open(path or _MODEL_PATH, encoding="utf-8") as fh:
+        try:
+            model = loads_json_strict(fh.read())
+        except RequestContractError as exc:
+            raise ModelContractError(f"model artifact: {exc}") from exc
+    if type(model) is not dict:
+        raise ModelContractError("model artifact must be a JSON object")
+    for section in ("weights", "means", "sds"):
+        if type(model.get(section)) is not dict:
+            raise ModelContractError(
+                f"model artifact {section} must be an object")
+    fields = [("intercept", model.get("intercept"))]
+    for name in FEATURES:
+        for section in ("weights", "means", "sds"):
+            fields.append((f"{section}.{name}",
+                           model[section].get(name)))
+    for name, value in fields:
+        if type(value) not in (int, float) or not math.isfinite(value):
+            raise ModelContractError(
+                f"model artifact {name} must be a finite number, "
+                f"got {value!r}")
+        if name.startswith("sds.") and value <= 0:
+            raise ModelContractError(
+                f"model artifact {name} must be > 0, got {value}")
+    return model
+
+
 def _load_model():
+    # A missing or unparseable shipped artifact still falls back to the
+    # declared heuristic in predict_correct; a duplicate-key / NaN /
+    # contract-violating artifact is refused by name instead of being
+    # silently trusted or silently dropped.
     try:
-        with open(_MODEL_PATH, encoding="utf-8") as fh:
-            return json.load(fh)
-    except (OSError, ValueError):
+        return load_model()
+    except (OSError, json.JSONDecodeError):
         return None
 
 
 MODEL = _load_model()
 
-FEATURES = ["logatt", "rate", "streak_cap", "loggap", "gap_big", "loguatt",
-            "urate", "skillrate", "hintrate", "attcnt", "rate_logatt",
-            "urate_skill", "failrate"]
 
 
 @dataclass

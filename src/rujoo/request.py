@@ -16,11 +16,45 @@ edges stay legal: budget/total 0 (empty plan), hint_count 0, gap 0.
 """
 from __future__ import annotations
 
+import json
 import math
 
 
 class RequestContractError(ValueError):
     """A request field violated the contract; the message names it."""
+
+
+def loads_json_strict(text):
+    """Parse JSON text refusing duplicate keys and NaN/Infinity (0.8.0).
+
+    Plain ``json.loads`` keeps the last value of a duplicated key at
+    any depth, so ``{"correct": false, "correct": true}`` silently
+    rewrote a wrong answer as correct at every door that parsed text
+    (HTTP bodies, gate scenario files, pack import, curriculum JSON,
+    the model artifact) -- measured in docs/duplicate-key.json. The
+    pack checksum could not catch it: it seals the parsed dict, i.e.
+    the last-wins result. NaN/Infinity constants are refused too;
+    field checks already caught them where fields are validated, but
+    nested pack state carried a bare NaN token into the store.
+    Identical-value duplicates are refused as well: the text is
+    ambiguous either way. Dict-API callers are unaffected.
+    """
+    def no_duplicates(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise RequestContractError(
+                    f"duplicate JSON key {key!r} (last value would "
+                    f"silently win)")
+            obj[key] = value
+        return obj
+
+    def no_constant(name):
+        raise RequestContractError(
+            f"non-finite JSON constant {name} is not accepted")
+
+    return json.loads(text, object_pairs_hook=no_duplicates,
+                      parse_constant=no_constant)
 
 
 def check_bool(name, value):
